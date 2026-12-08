@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { and, asc, eq, ne } from 'drizzle-orm';
-import { GRAFANA_URL, PROBES_FILE } from '$app/env/private';
+import { PROBES_FILE } from '$app/env/private';
 import { audit } from '#lib/server/audit.ts';
 import { db } from '#lib/server/db/index.ts';
 import { customers, services } from '#lib/server/db/schema.ts';
@@ -30,7 +30,6 @@ export const load: PageServerLoad = async (event) => {
 	).filter((r) => r.kind !== 'domain');
 	const health = await probeHealth(rows.map((r) => r.id));
 	return {
-		grafana: GRAFANA_URL,
 		metrics: metricsEnabled(),
 		probesFile: PROBES_FILE !== '',
 		services: rows.map((r) => ({ ...r, health: health.get(r.id)! }))

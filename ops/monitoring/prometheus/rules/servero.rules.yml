@@ -6,18 +6,22 @@
 #   job="servero-panel"  http://127.0.0.1:3000/internal/metrics
 #   job="blackbox-apps"  the applications run here (MAVACOM, ZUBZI), label app; zubzi_* come
 #                        from ZUBZI's own textfile metrics (its infra/serveros/metrics.sh)
-# Severity: critical goes to e-mail + Telegram, warning to e-mail only.
+# Severity: both go to e-mail (info@serveros.cz). Reminders: critical every 12 h, warning
+# every 24 h (monitoring/alertmanager/alertmanager.yml).
 groups:
   - name: servero-sites
     rules:
+      # 5 minutes, not 2: a slow site (pizzerie.serveros.cz answers in ~7 s) used to miss
+      # the probe timeout now and then and fired 1 280 times in 30 days. The probe now
+      # waits 15 s (config.alloy), and only a site failing every probe for 5 min alerts.
       - alert: SiteDown
         expr: probe_success{job="blackbox", probe_module="http_2xx"} == 0
-        for: 2m
+        for: 5m
         labels:
           severity: critical
         annotations:
           summary: "Web {{ $labels.domain }} nedostupny"
-          description: "HTTP probe na {{ $labels.domain }} (sluzba {{ $labels.service_id }}, zakaznik {{ $labels.customer_id }}) selhava dele nez 2 minuty."
+          description: "HTTP probe na {{ $labels.domain }} (sluzba {{ $labels.service_id }}, zakaznik {{ $labels.customer_id }}) selhava dele nez 5 minut."
 
       - alert: SSLExpiringSoon
         expr: min by (domain, service_id, customer_id) ((probe_ssl_earliest_cert_expiry{job="blackbox"} - time()) / 86400) < 14
@@ -46,8 +50,8 @@ groups:
           summary: "Domena {{ $labels.domain }} expiruje za {{ $value | printf \"%.0f\" }} dni"
           description: "Registrace domeny {{ $labels.domain }} konci za mene nez 7 dni."
 
-  # Our own sites (job="blackbox-own", site="serveros"): serveros.cz, panel /zdravi and
-  # Grafana /api/health, probed through the public names. Kept apart from the customer
+  # Our own sites (job="blackbox-own", site="serveros"): serveros.cz and panel /zdravi,
+  # probed through the public names. Kept apart from the customer
   # probes so SiteDown and the public /stav aggregate stay about customers only.
   - name: servero-own
     rules:
@@ -213,16 +217,29 @@ groups:
 
   - name: servero-host
     rules:
+      # Two levels: 85 % is a daily reminder to clean up, 95 % is close to services failing
+      # (MySQL and Prometheus stop writing when the non-root space runs out).
       - alert: DiskAlmostFull
         expr: |
           (1 - node_filesystem_avail_bytes{job="node", fstype!~"tmpfs|ramfs|overlay|squashfs|nsfs"}
                / node_filesystem_size_bytes{job="node", fstype!~"tmpfs|ramfs|overlay|squashfs|nsfs"}) > 0.85
         for: 10m
         labels:
-          severity: critical
+          severity: warning
         annotations:
           summary: "Disk {{ $labels.mountpoint }} zaplnen na {{ $value | humanizePercentage }}"
-          description: "Souborovy system {{ $labels.mountpoint }} ma obsazeno vice nez 85 %."
+          description: "Souborovy system {{ $labels.mountpoint }} ma obsazeno vice nez 85 %. Najdete nejvetsi adresare: du -xh -d2 {{ $labels.mountpoint }} | sort -h | tail"
+
+      - alert: DiskCritical
+        expr: |
+          (1 - node_filesystem_avail_bytes{job="node", fstype!~"tmpfs|ramfs|overlay|squashfs|nsfs"}
+               / node_filesystem_size_bytes{job="node", fstype!~"tmpfs|ramfs|overlay|squashfs|nsfs"}) > 0.95
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Disk {{ $labels.mountpoint }} temer plny: {{ $value | humanizePercentage }}"
+          description: "Souborovy system {{ $labels.mountpoint }} ma obsazeno vice nez 95 %. Po zaplneni prestane zapisovat MySQL i Prometheus; uvolnete misto hned."
 
       - alert: MemoryHigh
         expr: (1 - node_memory_MemAvailable_bytes{job="node"} / node_memory_MemTotal_bytes{job="node"}) > 0.90
@@ -236,7 +253,7 @@ groups:
       - alert: SystemdUnitFailed
         expr: |
           node_systemd_unit_state{job="node", state="failed",
-            name=~"(nginx|mysql|clp-agent|clp-nginx|vw-dashboard-broker|servero-panel|grafana-server|prometheus|loki|alloy|alertmanager|servero-site-usage)\\.service"} == 1
+            name=~"(nginx|mysql|clp-agent|clp-nginx|vw-dashboard-broker|servero-panel|prometheus|alloy|alertmanager|servero-site-usage)\\.service"} == 1
         for: 1m
         labels:
           severity: critical
@@ -247,7 +264,7 @@ groups:
       - alert: SystemdUnitNotActive
         expr: |
           node_systemd_unit_state{job="node", state="active",
-            name=~"(nginx|mysql|clp-agent|clp-nginx|vw-dashboard-broker|servero-panel|grafana-server|prometheus|loki|alloy|alertmanager)\\.service"} == 0
+            name=~"(nginx|mysql|clp-agent|clp-nginx|vw-dashboard-broker|servero-panel|prometheus|alloy|alertmanager)\\.service"} == 0
         for: 5m
         labels:
           severity: warning

@@ -105,7 +105,7 @@ echo "panel_user=$(id -u servero-panel >/dev/null 2>&1 && echo yes || echo no)"
 echo "panel_env=$([ -f /etc/servero-panel/env ] && echo yes || echo no)"
 echo "panel_modules=$([ -d /opt/servero-panel/node_modules ] && echo yes || echo no)"
 echo "corepack=$([ -x /opt/node/bin/corepack ] && echo yes || echo no)"
-for d in serveros.cz panel.serveros.cz monitor.serveros.cz servero.cz; do
+for d in serveros.cz panel.serveros.cz servero.cz; do
     if [ -s "/etc/nginx/ssl-certificates/$d.crt" ] && [ -s "/etc/nginx/ssl-certificates/$d.key" ]; then
         echo "cert_$d=yes"
     else
@@ -134,7 +134,8 @@ if want ops; then
     mkdir -p "$STAGE/nginx/sites" "$STAGE/nginx/servero" "$STAGE/systemd"
     cp "$OPS/nginx/00-servero-common.conf" "$OPS/nginx/servero-acme.conf" "$STAGE/nginx/sites/"
     cp "$OPS"/nginx/servero/*.conf "$STAGE/nginx/servero/"
-    for vhost in serveros.cz.conf panel.serveros.cz.conf monitor.serveros.cz.conf; do
+    # monitor.serveros.cz (Grafana) is gone; install-monitoring.sh --apply removes its live vhost.
+    for vhost in serveros.cz.conf panel.serveros.cz.conf; do
         cert="$(vhost_cert "$vhost")"
         if [[ "$(fact "cert_$cert")" == yes ]]; then
             cp "$OPS/nginx/$vhost" "$STAGE/nginx/sites/"

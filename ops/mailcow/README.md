@@ -147,7 +147,7 @@ Dokumentace: https://docs.mailcow.email/ a https://docs.mailcow.email/backup_res
 
 `web-watch.sh` (na serveru `/usr/local/sbin/serveros-web-watch`, cron
 `/etc/cron.d/serveros-web-watch`, každých 5 minut) se z poštovního serveru ptá aplikací
-na webovém serveru, zda odpovídají: `app.zubzi.cz/up`, `mavacom.cz/up`, Grafana a panel.
+na webovém serveru, zda odpovídají: `app.zubzi.cz/up`, `mavacom.cz/up` a panel.
 Všechno ostatní hlídání běží na webovém serveru samotném, takže jeho úplný výpadek by
 nikdo neohlásil. Po třech neúspěšných kontrolách za sebou (15 minut) pošle jeden e-mail
 přes zdejší Mailcow na `info@vytvorit-web.cz` a `podpora@zubzi.cz`, druhý po obnovení.

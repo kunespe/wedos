@@ -16,7 +16,7 @@ MODE=dry-run
 [[ "${1:-}" == -h || "${1:-}" == --help ]] && { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
 [[ $EUID -eq 0 ]] || { echo "run as root" >&2; exit 1; }
 
-DOMAINS=(serveros.cz panel.serveros.cz monitor.serveros.cz)
+DOMAINS=(serveros.cz panel.serveros.cz)
 WEB_ROOT=/home/servero/htdocs/serveros.cz
 ENV_FILE=/etc/servero-panel/env
 CERT_DIR=/etc/nginx/ssl-certificates
@@ -78,7 +78,6 @@ PUBLIC_WEB_ORIGIN=https://serveros.cz
 BROKER_SOCKET=/run/vw-dashboard/broker.sock
 PROMETHEUS_URL=http://127.0.0.1:9090
 PROBES_FILE=/var/lib/servero-panel/probes.json
-GRAFANA_URL=https://monitor.serveros.cz
 CLOUDPANEL_URL=https://2.31.25.249:8443
 # Empty until an SMTP relay on port 587 is set up (Hetzner blocks outbound 25); mail is logged meanwhile.
 SMTP_URL=

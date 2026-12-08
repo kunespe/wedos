@@ -6,7 +6,6 @@ export const PUBLIC_WEB_ORIGIN = (e.PUBLIC_WEB_ORIGIN ?? 'http://localhost:4410'
 export const BROKER_SOCKET = e.BROKER_SOCKET ?? '';
 export const PROMETHEUS_URL = e.PROMETHEUS_URL ?? '';
 export const PROBES_FILE = e.PROBES_FILE ?? '';
-export const GRAFANA_URL = e.GRAFANA_URL ?? '';
 export const SMTP_URL = '';
 export const FAKTUROR_API_URL = e.FAKTUROR_API_URL ?? '';
 export const FAKTUROR_API_TOKEN = e.FAKTUROR_API_TOKEN ?? '';

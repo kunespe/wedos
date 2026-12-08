@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stores the password of the sending mailbox (info@serveros.cz) (Váš-hosting, mcg07) everywhere that sends
-# mail: the panel (SMTP_URL), Alertmanager and Grafana. Run ON THE SERVER as root; the password is
+# mail: the panel (SMTP_URL) and Alertmanager. Run ON THE SERVER as root; the password is
 # read from the terminal without echo and never written to the shell history or the repository.
 #   ssh -t root@2.31.25.249 /opt/servero-ops/set-mail-password.sh
 set -euo pipefail
@@ -10,7 +10,6 @@ USER_ADDR=${MAIL_USER:-info@serveros.cz}
 HOST=${MAIL_HOST:-mcg07.vas-server.cz:587}
 PANEL_ENV=/etc/servero-panel/env
 AM_SECRET=/etc/alertmanager/secrets/smtp_password
-GRAFANA_ENV=/etc/servero-monitoring/grafana.env
 
 read -r -s -p "Heslo schránky $USER_ADDR: " PW; echo
 [[ -n "$PW" ]] || { echo "prázdné heslo, nic neměním" >&2; exit 1; }
@@ -40,18 +39,8 @@ open(path, 'w').write('\n'.join(lines) + '\n')
 PY
 install -m 0640 -o root -g "$(stat -c %G "$AM_SECRET")" /dev/null "$AM_SECRET.new"
 printf '%s' "$PW" > "$AM_SECRET.new" && mv "$AM_SECRET.new" "$AM_SECRET"
-if grep -q '^GF_SMTP_PASSWORD=' "$GRAFANA_ENV"; then
-    python3 - "$GRAFANA_ENV" "$PW" <<'PY'
-import sys
-path, pw = sys.argv[1], sys.argv[2]
-lines = [('GF_SMTP_PASSWORD=' + pw) if l.startswith('GF_SMTP_PASSWORD=') else l for l in open(path).read().splitlines()]
-open(path, 'w').write('\n'.join(lines) + '\n')
-PY
-else
-    printf 'GF_SMTP_PASSWORD=%s\n' "$PW" >> "$GRAFANA_ENV"
-fi
 unset PW enc
 
-systemctl restart servero-panel alertmanager grafana-server
-echo "Uloženo do panelu, Alertmanageru a Grafany a služby restartovány."
+systemctl restart servero-panel alertmanager
+echo "Uloženo do panelu a Alertmanageru a služby restartovány."
 echo "Zkušební e-mail: runuser -u servero-panel -- /usr/local/bin/node --env-file=$PANEL_ENV /opt/servero-panel/scripts/digest.ts --always"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The watch from outside: runs on the MAIL server and asks the WEB server's applications
-# whether they are up. Everything else that alerts (Prometheus, Alertmanager, Grafana) runs
+# whether they are up. Everything else that alerts (Prometheus, Alertmanager) runs
 # on the web server itself, so when that machine, its network or its nginx is gone, nothing
 # there can say so. This can, because it is another machine and sends through Mailcow here.
 #
@@ -12,7 +12,7 @@
 # Installed with web-watch.cron as /etc/cron.d/serveros-web-watch (ops/mailcow/README.md).
 set -Eeuo pipefail
 
-TARGETS="${WEB_WATCH_TARGETS:-https://app.zubzi.cz/up https://mavacom.cz/up https://monitor.serveros.cz/api/health https://panel.serveros.cz/zdravi}"
+TARGETS="${WEB_WATCH_TARGETS:-https://app.zubzi.cz/up https://mavacom.cz/up https://panel.serveros.cz/zdravi}"
 MAIL_TO="${WEB_WATCH_TO:-info@vytvorit-web.cz podpora@zubzi.cz}"
 MAIL_FROM="${WEB_WATCH_FROM:-noreply@zubzi.cz}"
 STATE_DIR="${WEB_WATCH_STATE:-/var/lib/serveros-web-watch}"

@@ -11,7 +11,7 @@ SERVEROS přebírá hosting „Vytvořit web“ a nabízí webhosting, spravovan
 | `catalog/plans.json` | | Jediný zdroj ceníku pro web i panel (CI hlídá, že se shodují) |
 | `dashboard/` | | Root broker (`broker.py`), Fakturor adaptér a kontrola aktualizací; webové rozhraní nahradil panel (Flask dashboard vypnut 9. 10. 2026) |
 | `operations/` | | Údržba WordPressů a zálohy přes Restic |
-| `ops/` | monitor.serveros.cz | Grafana, Prometheus, Loki, Alloy, Alertmanager, nginx, systemd a `deploy.sh`; viz [ops/README](ops/README.md) |
+| `ops/` | | Prometheus, Alloy, Alertmanager, nginx, systemd a `deploy.sh`; viz [ops/README](ops/README.md) |
 | `docs/` | | [Business case](docs/business-case.md), [runbook objednávky](docs/runbook-objednavka.md), [právní dokumenty](docs/legal/README.md) (platné znění je na webu v `apps/web/`) |
 
 ```mermaid
@@ -24,9 +24,9 @@ flowchart LR
     broker --> fakturor[Fakturor]
     panel --> mysql[(MySQL)]
     panel -->|probes.json| alloy[Alloy]
-    alloy --> prom[Prometheus] --> grafana[Grafana]
-    alloy --> loki[Loki] --> grafana
-    prom --> am[Alertmanager] -->|e-mail, Telegram| tym
+    alloy --> prom[Prometheus]
+    prom -->|/stav, admin| panel
+    prom --> am[Alertmanager] -->|e-mail| tym
 ```
 
 Nasazení: `ops/deploy.sh` (bez parametrů jen zkušební běh, `--apply` nasadí). Postup prvního nasazení je v [ops/README](ops/README.md).

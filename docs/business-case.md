@@ -11,7 +11,7 @@
 - **Odkud:** SERVEROS přebírá hostingovou část značky Vytvořit web (klienti centrumarete.cz a jrmontaze.cz na Hetzner Cloud, 2.31.25.249). Vytvořit web zůstává webovým studiem a hosting SERVEROS přeprodává.
 - **Proč to vyjde:** trh se drží modelu „akce na první rok, pak 2 až 3x dráž". My nabízíme stejnou cenu i po prvním roce, onboarding člověkem a migraci zdarma do pár hodin. Nesoutěžíme s VEDOS za 39 Kč, vyhráváme na spravovaném WordPressu, aplikacích, VPS a správě serverů, kde chybí transparentní nabídka mezi ~500 a 1 500+ Kč.
 - **Cíl roku 1:** 30 hostingů/WP, 5 VPS, 3 smlouvy na správu, **MRR ~28 000 Kč**. Provozní bod zvratu (bez mezd zakladatelů) je ~5 300 Kč měsíčně, tedy např. 2 smlouvy 1U Start.
-- **Infrastruktura:** serveros.cz (výloha a objednávky), panel.serveros.cz (SvelteKit klientský portál a administrace, „jednodušší WEDOS"), monitor.serveros.cz (Grafana, Prometheus, Loki, Alloy, Alertmanager). Fakturace přes Fakturor.
+- **Infrastruktura:** serveros.cz (výloha a objednávky), panel.serveros.cz (SvelteKit klientský portál a administrace, „jednodušší WEDOS"), monitoring (Prometheus, Alloy, Alertmanager; Grafana a Loki odstraněné v prosinci 2026). Fakturace přes Fakturor.
 
 ## 2. Trh a konkurence
 
@@ -259,13 +259,13 @@ Poznámky:
 | Právní a regulace (GDPR, NIS2, spotřebitelé) | Pokuty, spory | Šablony OP, GDPR a SLA nechat zkontrolovat právníkem, zpracovatelská smlouva pro firmy, pojištění odpovědnosti. |
 | Cenový tlak (VEDOS 39 Kč) | Hosting nevyroste | Nesoutěžit cenou, prodávat správu a jistotu. Hosting je vstup, ne zisk. |
 | Ruční procesy nestačí růstu | Pomalý onboarding, chyby | Checklisty, SLA časovače v panelu, postupná automatizace v roce 2027. |
-| Bezpečnostní incident na sdíleném nodu | Únik dat více klientů | Izolace uživatelů v CloudPanel, aktualizace, WAF, monitoring Loki, postup hlášení incidentu podle GDPR (72 h). |
+| Bezpečnostní incident na sdíleném nodu | Únik dat více klientů | Izolace uživatelů v CloudPanel, aktualizace, WAF, monitoring a logy na serveru, postup hlášení incidentu podle GDPR (72 h). |
 
 ## 13. Roadmapa
 
 | Období | Milník |
 |---|---|
-| **Q4 2026** | Spuštění serveros.cz a panel.serveros.cz (objednávky, inbox, zákazníci, služby, pozvánky). Převod klientů Vytvořit web. Fakturor napojení. Monitor.serveros.cz v provozu. Právní dokumenty po kontrole právníkem. |
+| **Q4 2026** | Spuštění serveros.cz a panel.serveros.cz (objednávky, inbox, zákazníci, služby, pozvánky). Převod klientů Vytvořit web. Fakturor napojení. Monitoring v provozu. Právní dokumenty po kontrole právníkem. |
 | **Q1 2027** | Skriptované WP aktualizace s ověřenou zálohou. Reseller Subreg pro domény (ruční). Prvních 10 zákazníků mimo Vytvořit web. |
 | **Q2 2027** | Druhý node (CPX32, ~861 Kč) při 70 % RAM nebo disku. Částečná automatizace: založení webu v CloudPanel z panelu, odeslání pozvánky. |
 | **Q3 2027** | Subreg API: registrace a prodloužení domén z panelu. Status page. Vyhodnocení roku 1 proti scénářům. |

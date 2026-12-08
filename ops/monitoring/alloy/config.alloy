@@ -1,5 +1,6 @@
 // Grafana Alloy: the single monitoring agent on vytvorit-web (SERVEROS).
-// Metrics -> Prometheus remote_write (127.0.0.1:9090), logs -> Loki (127.0.0.1:3100).
+// Metrics -> Prometheus remote_write (127.0.0.1:9090). Logs are not shipped anywhere:
+// Loki and Grafana were removed in December 2026 (read logs with journalctl and the files).
 // Installed as /etc/alloy/config.alloy. UI/metrics of Alloy itself: 127.0.0.1:12345.
 //
 // Secrets (created by install-monitoring.sh, mode 0640 root:alloy):
@@ -10,15 +11,6 @@
 prometheus.remote_write "local" {
 	endpoint {
 		url = "http://127.0.0.1:9090/api/v1/write"
-	}
-	external_labels = {
-		host = "vytvorit-web",
-	}
-}
-
-loki.write "local" {
-	endpoint {
-		url = "http://127.0.0.1:3100/loki/api/v1/push"
 	}
 	external_labels = {
 		host = "vytvorit-web",
@@ -39,7 +31,7 @@ prometheus.exporter.unix "node" {
 	}
 
 	systemd {
-		unit_include = "(nginx|mysql|clp-agent|clp-nginx|clp-php-fpm|varnish|redis-server|php[0-9.]+-fpm|vw-dashboard|vw-dashboard-broker|servero-panel|grafana-server|prometheus|loki|alloy|alertmanager|vytvorit-web-wordpress|servero-backup-metrics|servero-site-usage|fail2ban|postfix|postgresql@17-main|docker)\\.service"
+		unit_include = "(nginx|mysql|clp-agent|clp-nginx|clp-php-fpm|varnish|redis-server|php[0-9.]+-fpm|vw-dashboard|vw-dashboard-broker|servero-panel|prometheus|alloy|alertmanager|vytvorit-web-wordpress|servero-backup-metrics|servero-site-usage|fail2ban|postfix|postgresql@17-main|docker)\\.service"
 	}
 
 	// servero_backups.prom from servero-backup-metrics.timer
@@ -172,7 +164,7 @@ discovery.relabel "probes_tls" {
 }
 
 prometheus.exporter.blackbox "probes" {
-	config  = "{ modules: { http_2xx: { prober: http, timeout: 8s, http: { preferred_ip_protocol: ip4, follow_redirects: true, valid_status_codes: [] } }, tls: { prober: tcp, timeout: 8s, tcp: { preferred_ip_protocol: ip4, tls: true } } } }"
+	config  = "{ modules: { http_2xx: { prober: http, timeout: 15s, http: { preferred_ip_protocol: ip4, follow_redirects: true, valid_status_codes: [] } }, tls: { prober: tcp, timeout: 8s, tcp: { preferred_ip_protocol: ip4, tls: true } } } }"
 	targets = array.concat(discovery.relabel.probes_http.output, discovery.relabel.probes_tls.output)
 }
 
@@ -195,20 +187,22 @@ discovery.relabel "blackbox" {
 	}
 }
 
+// 15 s for a customer page (module above), so a slow WordPress (some answer in ~7 s) is
+// not "down"; the scrape timeout must stay above it or it caps the probe.
 prometheus.scrape "blackbox" {
 	targets         = discovery.relabel.blackbox.output
 	scrape_interval = "60s"
-	scrape_timeout  = "10s"
+	scrape_timeout  = "20s"
 	forward_to      = [prometheus.remote_write.local.receiver]
 }
 
 // ---------------------------------------------------------------- Blackbox probes of our own sites
-// serveros.cz, the panel and Grafana, probed from this host through the public names
+// serveros.cz and the panel, probed from this host through the public names
 // (DNS, TLS, nginx, app). A separate exporter and job ("blackbox-own", site="serveros")
 // keeps them out of everything that reads job="blackbox": the public /stav "Weby
 // zákazníků" aggregate (apps/panel/src/lib/server/status.ts), SiteDown and the sites
-// dashboard. A redirect counts as down (follow_redirects false): /zdravi and /api/health
-// answer 200 directly, a 30x there means the vhost or the app is misrouted.
+// dashboard. A redirect counts as down (follow_redirects false): /zdravi
+// answers 200 directly, a 30x there means the vhost or the app is misrouted.
 
 prometheus.exporter.blackbox "own" {
 	config = "{ modules: { http_own: { prober: http, timeout: 8s, http: { preferred_ip_protocol: ip4, follow_redirects: false, valid_status_codes: [200], fail_if_not_ssl: true } } } }"
@@ -225,13 +219,6 @@ prometheus.exporter.blackbox "own" {
 		address = "https://panel.serveros.cz/zdravi"
 		module  = "http_own"
 		labels  = {site = "serveros", component = "panel"}
-	}
-
-	target {
-		name    = "monitor.serveros.cz"
-		address = "https://monitor.serveros.cz/api/health"
-		module  = "http_own"
-		labels  = {site = "serveros", component = "monitor"}
 	}
 }
 
@@ -308,6 +295,15 @@ prometheus.exporter.blackbox "apps" {
 		module  = "http_app"
 		labels  = {app = "zubzi", component = "site"}
 	}
+
+	// Edukee Strapi backend (the edukee.cz site itself runs on Vercel). A one-item public
+	// API read, so the probe fails when Strapi or its PostgreSQL database is down.
+	target {
+		name    = "backend.edukee.cz"
+		address = "https://backend.edukee.cz/api/job-fields?pagination%5BpageSize%5D=1&fields%5B0%5D=Title"
+		module  = "http_app"
+		labels  = {app = "edukee", component = "api"}
+	}
 }
 
 discovery.relabel "blackbox_apps" {
@@ -358,9 +354,7 @@ prometheus.scrape "panel" {
 
 prometheus.scrape "stack" {
 	targets = [
-		{__address__ = "127.0.0.1:3100", job = "loki"},
 		{__address__ = "127.0.0.1:9093", job = "alertmanager"},
-		{__address__ = "127.0.0.1:3001", job = "grafana"},
 		{__address__ = "127.0.0.1:12345", job = "alloy"},
 	]
 	scrape_interval = "60s"
@@ -368,107 +362,4 @@ prometheus.scrape "stack" {
 }
 
 // nginx stub_status: skipped on purpose. Alloy has no nginx exporter component,
-// and stub_status returns plain text, not the Prometheus format. Request rates
-// and status codes come from the access logs in Loki (see logs.json dashboard).
-
-// ---------------------------------------------------------------- Logs: journald
-
-loki.relabel "journal" {
-	forward_to = []
-
-	rule {
-		source_labels = ["__journal__systemd_unit"]
-		target_label  = "unit"
-	}
-
-	rule {
-		source_labels = ["__journal_priority_keyword"]
-		target_label  = "level"
-	}
-
-	rule {
-		source_labels = ["__journal_syslog_identifier"]
-		target_label  = "syslog_identifier"
-	}
-}
-
-loki.source.journal "journal" {
-	max_age       = "12h"
-	relabel_rules = loki.relabel.journal.rules
-	labels        = {job = "journal"}
-	forward_to    = [loki.write.local.receiver]
-}
-
-// ---------------------------------------------------------------- Logs: nginx + CloudPanel sites
-
-local.file_match "nginx_global" {
-	path_targets = [{
-		__path__ = "/var/log/nginx/*.log",
-		job      = "nginx",
-		site     = "_global",
-	}]
-	sync_period = "1m"
-}
-
-// CloudPanel site logs: /home/<siteuser>/logs/{nginx,php,varnish-cache}/*.log
-// Rotated files (access.log-YYYY-MM-DD) do not end in .log and are skipped.
-local.file_match "site_logs" {
-	path_targets = [{__path__ = "/home/*/logs/*/*.log"}]
-	sync_period  = "1m"
-}
-
-discovery.relabel "site_logs" {
-	targets = local.file_match.site_logs.targets
-
-	rule {
-		source_labels = ["__path__"]
-		regex         = "/home/([^/]+)/logs/([^/]+)/([^/]+)\\.log"
-		target_label  = "site"
-		replacement   = "$1"
-	}
-
-	rule {
-		source_labels = ["__path__"]
-		regex         = "/home/([^/]+)/logs/([^/]+)/([^/]+)\\.log"
-		target_label  = "job"
-		replacement   = "$2"
-	}
-
-	rule {
-		source_labels = ["__path__"]
-		regex         = "/home/([^/]+)/logs/([^/]+)/([^/]+)\\.log"
-		target_label  = "log"
-		replacement   = "$3"
-	}
-}
-
-loki.source.file "nginx_global" {
-	targets       = local.file_match.nginx_global.targets
-	forward_to    = [loki.process.access.receiver]
-	tail_from_end = true
-}
-
-loki.source.file "site_logs" {
-	targets       = discovery.relabel.site_logs.output
-	forward_to    = [loki.process.access.receiver]
-	tail_from_end = true
-}
-
-// Extract the HTTP status code from nginx "main"/combined access lines as a
-// low-cardinality label so dashboards can count 4xx/5xx without regex parsing.
-loki.process "access" {
-	stage.regex {
-		expression = "^\\S+ \\S+ \\S+ \\[[^\\]]+\\] \"[^\"]*\" (?P<status>\\d{3}) "
-	}
-
-	stage.template {
-		source   = "status_class"
-		template = "{{ if .status }}{{ printf \"%.1s\" .status }}xx{{ end }}"
-	}
-
-	stage.labels {
-		values = {status_class = ""}
-	}
-
-	forward_to = [loki.write.local.receiver]
-}
+// and stub_status returns plain text, not the Prometheus format.

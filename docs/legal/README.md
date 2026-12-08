@@ -31,4 +31,4 @@ Když se změní, je potřeba upravit i dokumenty:
 
 - Servery u Hetzner Online GmbH v Německu; registrátor WEDOS Internet, a.s.; fakturace přes Fakturor (Ravelor s.r.o.); pošta info@serveros.cz přes server WEBZI s.r.o.; komunikace v Google Workspace.
 - Web serveros.cz nepoužívá cookies ani analytiku (jen `localStorage` pro košík domén). Panel používá cookies `__Host-servero_session` (14 dní / 12 h) a `servero_totp_setup` (15 min).
-- Zálohy podle SLA: denně, 14 dní, šifrovaně mimo datové centrum (EU). Logy nejdéle 90 dní (Loki drží 7 dní).
+- Zálohy podle SLA: denně, 14 dní, šifrovaně mimo datové centrum (EU). Logy nejdéle 90 dní.

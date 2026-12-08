@@ -55,7 +55,7 @@ interface ComponentDef {
 }
 
 const WEB = 'probe_success{job="blackbox",probe_module="http_2xx"}';
-const STACK = 'up{job=~"prometheus|alloy|alertmanager|grafana|loki"}';
+const STACK = 'up{job=~"prometheus|alloy|alertmanager"}';
 
 export const COMPONENTS: ComponentDef[] = [
 	{
@@ -85,7 +85,7 @@ export const COMPONENTS: ComponentDef[] = [
 	{
 		id: 'monitoring',
 		name: 'Monitoring',
-		note: 'Dohled, upozornění a logy',
+		note: 'Dohled a upozornění',
 		now: `avg(${STACK})`,
 		daily: `avg(avg_over_time(${STACK}[1d]))`,
 		critical: false

@@ -12,7 +12,6 @@ CERT_DIR=/etc/nginx/ssl-certificates
 declare -A NAMES=(
     [serveros.cz]="serveros.cz www.serveros.cz"
     [panel.serveros.cz]="panel.serveros.cz"
-    [monitor.serveros.cz]="monitor.serveros.cz"
     # Old domain, only redirects to serveros.cz (nginx/servero.cz.conf).
     [servero.cz]="servero.cz www.servero.cz panel.servero.cz monitor.servero.cz"
 )

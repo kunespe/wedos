@@ -17,7 +17,6 @@ export const variables = defineEnvVars({
 	BROKER_SOCKET: { schema: optional, description: 'Unix socket of the root broker. Empty disables server operations.' },
 	PROMETHEUS_URL: { schema: optional, description: 'Prometheus HTTP API base URL. Empty hides metrics.' },
 	PROBES_FILE: { schema: optional, description: 'Path where blackbox probe targets are written for Alloy.' },
-	GRAFANA_URL: { schema: optional, description: 'Public Grafana URL linked from the admin.' },
 	CLOUDPANEL_URL: {
 		schema: optional,
 		description: 'Base URL of the CloudPanel admin used for one-click autologin. Empty hides the CloudPanel button.'

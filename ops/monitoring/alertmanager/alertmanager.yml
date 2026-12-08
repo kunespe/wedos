@@ -2,7 +2,11 @@
 # Every alert goes to the team inbox info@serveros.cz, sent from the info@serveros.cz
 # mailbox on Váš-hosting (mcg07). Hetzner blocks outbound 25/465 here; submission 587 works.
 # The mailbox password lives in /etc/alertmanager/secrets/smtp_password (no trailing newline),
-# written by ops/set-mail-password.sh together with the panel and Grafana.
+# written by ops/set-mail-password.sh together with the panel's.
+#
+# One mail when a problem starts, one when it is resolved, and in between a reminder
+# at most every 12 h (critical) or 24 h (everything else). With hourly reminders one
+# full disk alone sent ~430 mails between 20 Nov and 8 Dec 2026.
 global:
   resolve_timeout: 5m
   smtp_smarthost: "mcg07.vas-server.cz:587"
@@ -16,18 +20,25 @@ route:
   group_by: ["alertname", "domain", "name", "site"]
   group_wait: 30s
   group_interval: 5m
-  repeat_interval: 4h
+  repeat_interval: 24h
   routes:
+    # Many sites failing together is one server problem: one mail listing them all,
+    # instead of one per site.
+    - matchers:
+        - alertname="SiteDown"
+      receiver: email-critical
+      group_by: ["alertname"]
+      repeat_interval: 12h
     - matchers:
         - severity="critical"
       receiver: email-critical
-      repeat_interval: 1h
-    # Business warnings (orders, tickets, payments) at most every 12 h; the morning digest covers the rest.
+      repeat_interval: 12h
+    # Business warnings (orders, tickets, payments) at most every 24 h; the morning digest covers the rest.
     - matchers:
         - team="business"
       receiver: email
       group_by: ["alertname"]
-      repeat_interval: 12h
+      repeat_interval: 24h
 
 inhibit_rules:
   # Do not spam SSL warnings for a site that is down anyway.
@@ -41,6 +52,18 @@ inhibit_rules:
     target_matchers:
       - alertname="SystemdUnitNotActive"
     equal: ["name"]
+  # A MySQL outage is one mail (MySQLDown), not also "mysql.service not active".
+  - source_matchers:
+      - alertname="MySQLDown"
+    target_matchers:
+      - alertname=~"SystemdUnitNotActive|SystemdUnitFailed"
+      - name="mysql.service"
+  # The 85 % warning adds nothing while the 95 % critical is firing for the same disk.
+  - source_matchers:
+      - alertname="DiskCritical"
+    target_matchers:
+      - alertname="DiskAlmostFull"
+    equal: ["mountpoint"]
 
 receivers:
   - name: email

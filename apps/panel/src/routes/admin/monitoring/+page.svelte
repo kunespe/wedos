@@ -40,9 +40,6 @@
 		</span>
 	{/snippet}
 	{#snippet actions()}
-		{#if data.grafana}
-			<Button size="sm" href={data.grafana} target="_blank" rel="noreferrer"><BrandIcon name="grafana" size={14} /> Otevřít Grafanu</Button>
-		{/if}
 		<form
 			method="POST"
 			action="?/probes"

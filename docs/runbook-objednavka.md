@@ -40,7 +40,7 @@ Objednávka mimo pracovní dobu: časovač běží od 9:00 dalšího pracovního
 - [ ] Zkontrolovat úplnost: jméno, e-mail, telefon, fakturační údaje (IČO, DIČ, adresa), tarif, období (měsíc / rok), doména.
 - [ ] Ověřit IČO v ARES. Firma neexistuje nebo údaje nesedí: doptat se.
 - [ ] Rozpoznat podezřelou objednávku (nesmyslné údaje, freemail + neexistující firma, žádost o rozesílání e-mailů): `cancelled` s poznámkou, případně ověřit telefonem.
-- [ ] Kapacita: u web, wp, app zkontrolovat v monitor.serveros.cz RAM a disk nodu. Nad 70 %: nahlásit Vojtěchovi (spouštěč nákupu dalšího nodu), objednávku založit na nodu s kapacitou.
+- [ ] Kapacita: u web, wp, app zkontrolovat RAM a disk nodu v panelu (Administrace, Server). Nad 70 %: nahlásit Vojtěchovi (spouštěč nákupu dalšího nodu), objednávku založit na nodu s kapacitou.
 
 ### 2.2 Kontakt (`contacted`)
 
@@ -77,7 +77,7 @@ Objednávka mimo pracovní dobu: časovač běží od 9:00 dalšího pracovního
 - [ ] Web Plus: zapnout Redis (samostatná DB nebo prefix), připravit testovací prostředí (subdoména `test.` s heslem).
 - [ ] SSL: Let's Encrypt po nasměrování DNS. Do té doby dočasná adresa pro náhled.
 - [ ] Zálohy: ověřit, že nový web je v denním zálohovacím jobu (14 dní) a offsite kopii.
-- [ ] Monitoring: přidat HTTP kontrolu a expiraci SSL do monitor.serveros.cz.
+- [ ] Monitoring: zapnout u služby sledování v panelu (HTTP kontrola a expirace SSL přes Alloy a Prometheus).
 - [ ] Migrace (pokud chce): stáhnout soubory a DB, nahrát, upravit konfiguraci, ověřit na dočasné adrese, teprve pak přepnout DNS. Starý hosting nechat běžet do ověření.
 - [ ] DNS: A/AAAA na node, MX a SPF/DKIM/DMARC podle zvoleného mailového poskytovatele.
 - [ ] Zapsat do panelu (2.3), předat (2.4, šablona 5.2).
@@ -101,7 +101,7 @@ Kroky jako `web`, navíc:
 - [ ] Systemd služba podle `operations/bun-app.service.example`: `Restart=always`, limit paměti 1 GB (`MemoryMax=1G`).
 - [ ] Nasazení z Gitu: nastavit pipeline nebo deploy skript (pull, install, build, restart). Ověřit jedno nasazení naostro.
 - [ ] Reverse proxy a SSL, ověřit WebSockety, pokud je aplikace používá.
-- [ ] Logy: napojit do Loki (Alloy), zkontrolovat v Grafaně.
+- [ ] Logy: ověřit, že web zapisuje do `/home/<web>/logs/` a že rotace běží.
 - [ ] Proměnné prostředí uložit do správce hesel, ne do panelu.
 - [ ] Monitoring: HTTP health endpoint, alert při restartech ve smyčce.
 - [ ] Zapsat do panelu, předat (šablona 5.3).
@@ -117,7 +117,7 @@ Kroky jako `web`, navíc:
 - [ ] Hetzner Cloud: vytvořit server v projektu SERVEROS, lokalita Falkenstein / Norimberk (EU), Ubuntu LTS, náš SSH klíč, zapnout Hetzner Backups.
 - [ ] Pojmenovat `zakaznik-tarif-01`, štítky `customer=<id z panelu>`, `plan=<kód>`.
 - [ ] Hardening: nový admin uživatel, SSH jen klíčem, zakázat root login heslem, firewall (Hetzner Firewall + ufw), unattended-upgrades, fail2ban.
-- [ ] Monitoring: Alloy agent (metriky, logy) do monitor.serveros.cz, alerty CPU, RAM, disk, dostupnost.
+- [ ] Monitoring: Alloy agent (metriky) s remote_write do Prometheu, alerty CPU, RAM, disk, dostupnost.
 - [ ] Zálohy: Hetzner Backups + offsite záloha dat na Storage Box. Udělat zkušební obnovu jednoho souboru.
 - [ ] Software podle domluvy (CloudPanel, Docker, databáze, ...).
 - [ ] Root na vyžádání: jen po písemné žádosti, SSH klíč zákazníka, zapsat do poznámky, upozornit na omezení odpovědnosti (`legal/sla.md`).
