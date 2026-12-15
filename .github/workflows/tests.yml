@@ -16,8 +16,10 @@ jobs:
         run: python -m unittest discover -s dashboard -p 'test_*.py' -v
       - name: WordPress backups and billing plan
         run: python -m unittest discover -s operations -p 'test_*.py' -v
+      - name: Monitoring exporters
+        run: python -m unittest discover -s ops/monitoring -p 'test_*.py' -v
       - name: Python syntax
-        run: python -m compileall -q dashboard operations
+        run: python -m compileall -q dashboard operations ops/monitoring
 
   panel:
     runs-on: ubuntu-latest

@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { api, apiError, apiJson, nodesById, serviceJson } from '#lib/server/api/http.ts';
+import { api, apiError, apiJson, servicesJson } from '#lib/server/api/http.ts';
 import { db } from '#lib/server/db/index.ts';
 import { services } from '#lib/server/db/schema.ts';
 import type { RequestHandler } from './$types';
@@ -11,5 +11,7 @@ export const GET: RequestHandler = (event) =>
 
 		if (!service) return apiError(404, 'not_found', 'Služba neexistuje.');
 
-		return apiJson({ data: serviceJson(service, service.nodeId ? ((await nodesById()).get(service.nodeId) ?? null) : null) });
+		const [data] = await servicesJson([service]);
+
+		return apiJson({ data });
 	});

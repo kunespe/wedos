@@ -236,7 +236,7 @@ groups:
       - alert: SystemdUnitFailed
         expr: |
           node_systemd_unit_state{job="node", state="failed",
-            name=~"(nginx|mysql|clp-agent|clp-nginx|vw-dashboard-broker|servero-panel|grafana-server|prometheus|loki|alloy|alertmanager)\\.service"} == 1
+            name=~"(nginx|mysql|clp-agent|clp-nginx|vw-dashboard-broker|servero-panel|grafana-server|prometheus|loki|alloy|alertmanager|servero-site-usage)\\.service"} == 1
         for: 1m
         labels:
           severity: critical
@@ -294,6 +294,15 @@ groups:
         annotations:
           summary: "Metriky zaloh se neaktualizuji"
           description: "servero-backup-metrics.timer nezapsal textfile dele nez 15 minut."
+
+      - alert: SiteUsageMetricsStale
+        expr: (time() - servero_site_disk_metrics_generated_timestamp_seconds) > 30 * 3600
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Mereni mista webu se neaktualizuje"
+          description: "servero-site-usage.timer nezapsal textfile dele nez 30 hodin; panel a Fakturor misto webu neukazuji (po 48 h ho panel nevraci)."
 
   - name: servero-monitoring
     rules:

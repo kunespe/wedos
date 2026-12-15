@@ -16,8 +16,10 @@ test('an integration token reads services and suspends and resumes one for billi
 	const list = await request.get('/api/v1/services', { headers: auth });
 	expect(list.status()).toBe(200);
 	expect(list.headers()['cache-control']).toBe('no-store');
-	const site = ((await list.json()).data as { id: number; cloudpanel_site: string }[]).find((s) => s.cloudpanel_site === 'centrumarete.cz');
+	const site = ((await list.json()).data as { id: number; cloudpanel_site: string; usage: unknown }[]).find((s) => s.cloudpanel_site === 'centrumarete.cz');
 	expect(site).toBeTruthy();
+	// Without Prometheus and Mailcow every part of the usage is unknown, and the list still answers.
+	expect(site!.usage).toEqual({ up: null, uptime_percent: null, uptime_days: null, ssl_days: null, disk_bytes: null, backup: null, mail: null });
 
 	const notice = { reason: 'billing', message: 'Faktura FA-2027-0042 není uhrazená.', invoice: 'FA-2027-0042', pay_url: 'https://fakturor.cz/d/abc' };
 	const suspended = await request.post(`/api/v1/services/${site!.id}/suspend`, { headers: auth, data: notice });

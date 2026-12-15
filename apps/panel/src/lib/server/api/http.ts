@@ -9,6 +9,7 @@ import { refreshProbes } from '../probes';
 import { rateLimiter } from '../public-api';
 import { ServiceStateError, type StateChange } from '../service-state';
 import { ApiAuthError, authenticate } from './tokens';
+import { usageOf, type ServiceUsage } from './usage';
 
 type Token = typeof apiTokens.$inferSelect;
 
@@ -107,8 +108,8 @@ export const noticeSchema = z.object({
 		.optional()
 });
 
-/** A service as the API shows it, with the node it runs on. */
-export function serviceJson(service: typeof services.$inferSelect, node: { id: number; name: string; host: string } | null) {
+/** A service as the API shows it, with the node it runs on and how it runs (usageOf). */
+export function serviceJson(service: typeof services.$inferSelect, node: { id: number; name: string; host: string } | null, usage: ServiceUsage | null = null) {
 	return {
 		id: service.id,
 		customer_id: service.customerId,
@@ -126,8 +127,16 @@ export function serviceJson(service: typeof services.$inferSelect, node: { id: n
 		suspended_reason: service.suspendedReason,
 		suspended_at: service.suspendedAt?.toISOString() ?? null,
 		suspension_notice: service.suspensionNotice satisfies SuspensionNotice | null,
+		usage,
 		updated_at: service.updatedAt.toISOString()
 	};
+}
+
+/** Services as the API lists them: each with its node and usage (the sources are read once for all of them). */
+export async function servicesJson(rows: (typeof services.$inferSelect)[]) {
+	const [byId, usage] = await Promise.all([nodesById(), usageOf(rows)]);
+
+	return rows.map((service) => serviceJson(service, service.nodeId ? (byId.get(service.nodeId) ?? null) : null, usage.get(service.id) ?? null));
 }
 
 /** The nodes by id, for serviceJson (a handful of rows). */
@@ -149,6 +158,7 @@ export async function stateResponse(event: RequestEvent, token: Token, result: S
 	const body: Record<string, unknown> = { status: result.status, reason: result.reason, applied: result.applied, changed: result.changed, notice_changed: result.noticeChanged };
 	if (token.scopes.includes('services:read')) {
 		const [service] = await db.select().from(services).where(eq(services.id, result.serviceId));
+		// Without usage: a write answers as soon as the server changed, and Fakturor reads usage from the next sync.
 		body.data = serviceJson(service, service.nodeId ? ((await nodesById()).get(service.nodeId) ?? null) : null);
 	}
 

@@ -53,6 +53,7 @@ flowchart LR
 
     probes --> bb
     timer[servero-backup-metrics.timer<br/>každých 5 min] -->|servero_backups.prom| unix
+    usage[servero-site-usage.timer<br/>denně 04:20] -->|servero_site_usage.prom| unix
     myexp --> mysql
     alloy -->|remote_write| prom[Prometheus<br/>127.0.0.1:9090<br/>100 d / 5 GB]
     logs -->|push| loki[Loki<br/>127.0.0.1:3100<br/>7 d]
@@ -82,6 +83,7 @@ Prometheus sám nic nescrapuje (kromě sebe). Všechny metriky posílá Alloy p�
 | `monitoring/loki/loki.yml` | `/etc/loki/` | Loki single binary, filesystem, retence 7 dní |
 | `monitoring/alloy/config.alloy` | `/etc/alloy/` | Exportery, blackbox, scrape, logy |
 | `monitoring/backup-metrics.py` | `/usr/local/sbin/servero-backup-metrics` | Metriky čerstvosti WordPress záloh (textfile) |
+| `monitoring/site-usage-metrics.py` | `/usr/local/sbin/servero-site-usage` | Místo na disku pro soubory každého webu z CloudPanelu (textfile, jednou denně; bez databází, odkazy a jiné disky se nepočítají) |
 | `monitoring/grafana/grafana.ini` | `/etc/grafana/` | 127.0.0.1:3001, bez anonymního přístupu a registrace, SMTP |
 | `monitoring/grafana/provisioning/` | `/etc/grafana/provisioning/` | Datasources (Prometheus, Loki, Alertmanager, MySQL) a poskytovatel dashboardů |
 | `monitoring/grafana/dashboards/*.json` | `/var/lib/grafana/dashboards/servero/` | Dashboardy: server, MySQL, weby, zálohy, logy, byznys |
@@ -215,6 +217,7 @@ Před prvním spuštěním panelu: `/etc/servero-panel/env` podle `apps/panel/.e
 | SystemdUnitFailed / NotActive | nginx, mysql, clp-agent, clp-nginx, vw-dashboard-broker, servero-panel, grafana-server, prometheus, loki, alloy, alertmanager | critical / warning |
 | BackupStale | poslední úspěšná záloha WordPressu starší než 26 h (při zapnuté údržbě) | warning |
 | BackupMetricsStale | textfile se neaktualizoval 15 min | warning |
+| SiteUsageMetricsStale | měření místa webů (`servero-site-usage.timer`) nezapsalo textfile 30 h; po 48 h panel místo nepředává | warning |
 | MySQLDown, RedisDown | exporter se nepřipojí | critical, warning |
 | MonitoringAgentSilent | 5 min bez metrik z Alloye | critical |
 | PanelMetricsDown | `/internal/metrics` panelu neodpovídá | warning |
@@ -234,7 +237,8 @@ docker run --rm -v "$PWD/alertmanager:/w:ro" --entrypoint amtool prom/alertmanag
 docker run --rm -v "$PWD/loki:/w:ro" grafana/loki:3.7.8 -config.file=/w/loki.yml -verify-config
 docker run --rm -v "$PWD/alloy:/w:ro" grafana/alloy:v1.20.1 validate /w/config.alloy
 for f in grafana/dashboards/*.json; do jq empty "$f"; done
-python3 -m py_compile backup-metrics.py
+python3 -m py_compile backup-metrics.py site-usage-metrics.py
+python3 -m unittest discover -s . -p 'test_*.py'
 cd .. && docker run --rm -v "$PWD:/mnt:ro" koalaman/shellcheck:v0.11.0 /mnt/deploy.sh /mnt/install-monitoring.sh
 ```
 

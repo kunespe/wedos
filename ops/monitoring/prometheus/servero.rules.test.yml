@@ -97,3 +97,20 @@ tests:
             exp_annotations:
               summary: "SERVEROS panel.serveros.cz nedostupny"
               description: "Probe https://panel.serveros.cz/zdravi (panel) selhava dele nez 2 minuty: chyba DNS, TLS, nginx, nebo aplikace neodpovida 200."
+
+  - interval: 1m
+    input_series:
+      - series: 'servero_site_disk_metrics_generated_timestamp_seconds'
+        values: "0x2000"
+    alert_rule_test:
+      - eval_time: 29h
+        alertname: SiteUsageMetricsStale
+        exp_alerts: []
+      - eval_time: 32h
+        alertname: SiteUsageMetricsStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "Mereni mista webu se neaktualizuje"
+              description: "servero-site-usage.timer nezapsal textfile dele nez 30 hodin; panel a Fakturor misto webu neukazuji (po 48 h ho panel nevraci)."

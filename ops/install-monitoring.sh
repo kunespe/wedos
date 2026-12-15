@@ -298,6 +298,7 @@ for board in "$MON"/grafana/dashboards/*.json; do
     install_file "$board" "/var/lib/grafana/dashboards/servero/${board##*/}" 0644 root root
 done
 install_file "$MON/backup-metrics.py" /usr/local/sbin/servero-backup-metrics 0755 root root
+install_file "$MON/site-usage-metrics.py" /usr/local/sbin/servero-site-usage 0755 root root
 
 # ---------------------------------------------------------------- secrets (created once)
 say "Secrets (placeholders are created once and never overwritten)"
@@ -367,7 +368,8 @@ fi
 # ---------------------------------------------------------------- systemd units
 say "systemd units"
 for unit in prometheus.service alertmanager.service loki.service \
-    servero-backup-metrics.service servero-backup-metrics.timer; do
+    servero-backup-metrics.service servero-backup-metrics.timer \
+    servero-site-usage.service servero-site-usage.timer; do
     install_file "$SYSD/$unit" "/etc/systemd/system/$unit" 0644 root root "${unit%.service}"
 done
 install_file "$SYSD/alloy.service.d/override.conf" /etc/systemd/system/alloy.service.d/override.conf 0644 root root alloy
@@ -406,6 +408,11 @@ for svc in prometheus alertmanager loki alloy grafana-server; do
 done
 run systemctl enable --now servero-backup-metrics.timer
 if ! dry; then systemctl start servero-backup-metrics.service; fi
+# Measured once a day; on the first install the first run starts now in the background (it may take minutes).
+run systemctl enable --now servero-site-usage.timer
+if ! dry && [ ! -e /var/lib/node_exporter/textfile/servero_site_usage.prom ]; then
+    systemctl start --no-block servero-site-usage.service
+fi
 
 # ---------------------------------------------------------------- health
 say "Health checks"

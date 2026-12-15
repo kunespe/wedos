@@ -39,7 +39,7 @@ prometheus.exporter.unix "node" {
 	}
 
 	systemd {
-		unit_include = "(nginx|mysql|clp-agent|clp-nginx|clp-php-fpm|varnish|redis-server|php[0-9.]+-fpm|vw-dashboard|vw-dashboard-broker|servero-panel|grafana-server|prometheus|loki|alloy|alertmanager|vytvorit-web-wordpress|servero-backup-metrics|fail2ban|postfix|postgresql@17-main|docker)\\.service"
+		unit_include = "(nginx|mysql|clp-agent|clp-nginx|clp-php-fpm|varnish|redis-server|php[0-9.]+-fpm|vw-dashboard|vw-dashboard-broker|servero-panel|grafana-server|prometheus|loki|alloy|alertmanager|vytvorit-web-wordpress|servero-backup-metrics|servero-site-usage|fail2ban|postfix|postgresql@17-main|docker)\\.service"
 	}
 
 	// servero_backups.prom from servero-backup-metrics.timer
