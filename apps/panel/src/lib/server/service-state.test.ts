@@ -52,7 +52,8 @@ describe.skipIf(!url)('suspending and resuming a service', () => {
 		expect(calls).toEqual([{ domain: 'jana.cz', suspend: true, notice }]);
 		expect(await row(id)).toMatchObject({ status: 'suspended', suspendedReason: 'billing', suspensionNotice: notice });
 		expect(await suspendService(db, ops, id, 'billing', notice)).toMatchObject({ applied: false, changed: false, noticeChanged: false });
-		expect((await suspendService(db, ops, id, 'billing', { ...notice, invoice: 'FA-2027-0043' })).noticeChanged).toBe(true);
+		expect(await suspendService(db, ops, id, 'billing', { ...notice, invoice: 'FA-2027-0043' })).toMatchObject({ noticeChanged: true, applied: true });
+		expect(calls.at(-1)).toMatchObject({ domain: 'jana.cz', suspend: true, notice: { invoice: 'FA-2027-0043' } });
 
 		expect(await resumeService(db, ops, id, 'billing')).toMatchObject({ status: 'active', applied: true, changed: true });
 		expect(calls.at(-1)).toEqual({ domain: 'jana.cz', suspend: false, notice: null });

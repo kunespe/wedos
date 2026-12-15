@@ -78,7 +78,8 @@ export function suspendService(db: Db, ops: ServerOps, serviceId: number, reason
 		const nextNotice = current === null || kept === reason ? notice : service.suspensionNotice;
 		const changed = current === null || kept !== current;
 		const noticeChanged = !sameNotice(nextNotice, service.suspensionNotice);
-		const applied = service.cloudpanelSite !== '' && current === null;
+		// A new suspension, or a new notice for one already in place: the broker rewrites the page visitors see.
+		const applied = service.cloudpanelSite !== '' && (current === null || noticeChanged);
 		if (applied) await onServer(ops, service.cloudpanelSite, true, nextNotice);
 		await db
 			.update(services)

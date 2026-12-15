@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """Privileged, local-only operations. No arbitrary commands or paths accepted."""
-import hashlib, grp, json, os, pwd, re, secrets, shutil, socketserver, sqlite3, subprocess, time
+import hashlib, grp, html, json, os, pwd, re, secrets, shutil, socketserver, sqlite3, subprocess, time
 from pathlib import Path
 SOCKET='/run/vw-dashboard/broker.sock'
 DB='/home/clp/htdocs/app/data/db.sq3'
@@ -123,6 +123,46 @@ def create(data):
     audit('site_create',domain+' ('+kind+')')
     return credentials
 
+# A suspended site serves this page (503, noindex, Retry-After) from a directory nginx can read; one directory per site.
+SUSPENDED_ROOT=Path('/var/www/serveros-suspended')
+SUSPENDED_PAGE='__serveros_suspended.html'
+INVOICE=re.compile(r'[A-Za-z0-9/._-]{1,60}')
+
+def suspension_config(old,domain):
+    """The vhost with every server block answering 503 and the site's suspension page; that page itself is reachable only internally."""
+    block=('server {\n  # vw-dashboard suspension\n'
+           f'  error_page 503 /{SUSPENDED_PAGE};\n'
+           f'  location = /{SUSPENDED_PAGE} {{ root {SUSPENDED_ROOT}/{domain}; internal; add_header Retry-After 3600 always; '
+           'add_header X-Robots-Tag "noindex" always; add_header Cache-Control "no-store" always; }\n'
+           f'  if ($uri != /{SUSPENDED_PAGE}) {{ return 503; }}\n')
+    return re.sub(r'\bserver\s*\{',lambda match:block,old)
+
+def notice_of(data):
+    """The notice a suspension carries (message and invoice number), checked again here: it ends up on a public page."""
+    notice=data.get('notice') if isinstance(data.get('notice'),dict) else {}
+    message=notice.get('message') if isinstance(notice.get('message'),str) else ''
+    message=re.sub(r'\s+',' ',re.sub(r'[\x00-\x1f\x7f\u200e\u200f\u202a-\u202e\u2066-\u2069]',' ',message)).strip()[:500]
+    invoice=notice.get('invoice') if isinstance(notice.get('invoice'),str) and INVOICE.fullmatch(notice.get('invoice')) else ''
+    return {'message':message or 'Služba je dočasně pozastavená.','invoice':invoice}
+
+def render_page(notice):
+    """The Serveros page a suspended site shows: why, and the invoice to pay; everything escaped."""
+    invoice=f'<p class="invoice">Doklad k úhradě: <strong>{html.escape(notice["invoice"])}</strong></p>' if notice.get('invoice') else ''
+    return ('<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<meta name="robots" content="noindex"><title>Služba je pozastavená</title><style>'
+            'body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1220;color:#e6edf7;font:16px/1.5 system-ui,sans-serif;padding:24px;box-sizing:border-box}'
+            'main{max-width:34rem;border:1px solid #24324d;border-radius:12px;padding:28px;background:#111a2e}'
+            'h1{font-size:1.4rem;margin:0 0 12px}.brand{font:600 .8rem ui-monospace,monospace;letter-spacing:.12em;color:#2E6CF6;margin:0 0 16px}'
+            '.invoice strong{font-family:ui-monospace,monospace}.foot{color:#9fb0cc;font-size:.875rem;margin:20px 0 0}</style></head><body><main>'
+            '<p class="brand">SERVEROS</p><h1>Služba je pozastavená</h1>'
+            f'<p>{html.escape(notice["message"])}</p>{invoice}'
+            '<p class="foot">Provozovatel webu dostal od hostingu výzvu k úhradě. Jste-li jeho návštěvník, zkuste to prosím později.</p>'
+            '</main></body></html>')
+
+def write_page(domain,notice):
+    folder=SUSPENDED_ROOT/domain;folder.mkdir(mode=0o755,parents=True,exist_ok=True);os.chmod(folder,0o755)
+    tmp=folder/(SUSPENDED_PAGE+'.tmp');tmp.write_text(render_page(notice));os.chmod(tmp,0o644);tmp.replace(folder/SUSPENDED_PAGE)
+
 def web_state(data):
     domain=data.get('domain','')
     row=next((x for x in sites() if x['domain_name']==domain),None)
@@ -134,12 +174,17 @@ def web_state(data):
     if not target.is_file() or target.is_symlink():raise ValueError('Konfigurace webu vyžaduje kontrolu správce')
     state_data=state();item=state_data.setdefault(domain,{})
     suspend=data.get('suspend') is True
-    if suspend==bool(item.get('suspended')):return {}
+    notice=notice_of(data)
+    if suspend==bool(item.get('suspended')):
+        # Suspended again with a new notice: only the page changes (a site suspended before the page existed keeps its bare 503).
+        if suspend and item.get('branded'):write_page(domain,notice)
+        return {}
     savedir=Path('/var/lib/vw-dashboard/vhosts');savedir.mkdir(mode=0o700,exist_ok=True)
     backup=savedir/(domain+'.conf');old=target.read_text()
     if suspend:
         backup.write_text(old)
-        modified=re.sub(r'\bserver\s*\{', 'server {\n  # vw-dashboard suspension\n  return 503;',old)
+        write_page(domain,notice)
+        modified=suspension_config(old,domain)
         if modified==old:raise ValueError('Konfigurace webu není podporovaná')
     else:
         if not backup.exists() or hashlib.sha256(old.encode()).hexdigest()!=item.get('suspension_hash'):
@@ -151,7 +196,9 @@ def web_state(data):
     except Exception:
         target.write_text(old);raise
     item['suspended']=suspend
+    item['branded']=suspend
     item['suspension_hash']=hashlib.sha256(modified.encode()).hexdigest() if suspend else ''
+    if not suspend:shutil.rmtree(SUSPENDED_ROOT/domain,ignore_errors=True)
     save(state_data)
     # Keep scheduled WordPress maintenance from modifying a paused site.
     cfgpath=Path('/etc/vytvorit-web/wordpress.json');cfg=json.loads(cfgpath.read_text())
