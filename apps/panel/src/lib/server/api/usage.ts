@@ -1,7 +1,8 @@
+import { WEB_KINDS } from '../../constants.ts';
 import { mailcowSnapshot, mailcowStatus } from '../mailcow.ts';
 import { serviceHealth, siteUsage, type ServiceHealth, type SiteUsage } from '../prometheus.ts';
 
-/** A mail domain's active mailboxes in Mailcow: how many, their quotas and use summed, and how many are at 90 % of their own quota. */
+/** A mail domain's mailboxes in Mailcow that receive mail (open, or login disallowed for a suspension): how many, their quotas and use summed, and how many are at 90 % of their own quota. */
 export interface MailTotals {
 	mailboxes: number;
 	quota_bytes: number;
@@ -37,8 +38,7 @@ export interface UsageSources {
 
 /** Each source has this long; Fakturor allows 15 s for a whole page. */
 export const SOURCE_BUDGET_MS = 4000;
-/** Kinds that are a website with files and mail on the hosting; a VPS, management or domain service has neither here. */
-const HOSTING = new Set(['web', 'wp', 'app']);
+const HOSTING = new Set<string>(WEB_KINDS);
 /** Statuses whose probes say something about the service now. */
 const PROBED = new Set(['active', 'suspended']);
 
@@ -51,7 +51,8 @@ async function readMail(): Promise<Map<string, MailTotals> | null> {
 	const snapshot = await mailcowSnapshot();
 	const totals = new Map<string, MailTotals>();
 	for (const mailbox of snapshot.mailboxes) {
-		if (!mailbox.active) continue;
+		// A suspended service's mailboxes still receive mail (state 2), so they count, and can still fill up.
+		if (mailbox.state === 0) continue;
 		const domain = mailbox.domain.toLowerCase();
 		const total = totals.get(domain) ?? { mailboxes: 0, quota_bytes: 0, used_bytes: 0, full: 0 };
 		total.mailboxes++;

@@ -168,7 +168,7 @@
 		{/snippet}
 	</DataTable>
 	<p class="mt-2 text-xs text-muted">
-		Pozastavení vrátí návštěvníkům chybu 503 a vyřadí web z údržby WordPressu, dokud ho neobnovíte. Node.js a Bun aplikace se zastavují v CloudPanelu.
+		Pozastavení vrátí návštěvníkům chybu 503 a vyřadí web z údržby WordPressu, dokud ho neobnovíte. U webu služby se zakáže i přihlášení do schránek jeho domény (kromě kontaktní adresy zákazníka); pošta do nich dál chodí. Node.js a Bun aplikace se zastavují v CloudPanelu.
 	</p>
 
 	<Panel title="Nový web" class="mt-5">

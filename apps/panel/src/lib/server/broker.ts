@@ -99,7 +99,7 @@ export type BrokerNotice = { message: string; invoice?: string; pay_url?: string
  * What suspending and resuming a service needs of the server: switch a CloudPanel site's state (web_state) and read whether the
  * site carries the team's manual exception from shutdown for non-payment (broker state, set in Administrace → Fakturace).
  */
-export const serverOps = {
+export const brokerOps = {
 	async webState(domain: string, suspend: boolean, notice: BrokerNotice | null): Promise<void> {
 		await broker('web_state', { domain, suspend, notice });
 	},

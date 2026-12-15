@@ -1,0 +1,1 @@
+ALTER TABLE `services` ADD `mail_suspension` json;

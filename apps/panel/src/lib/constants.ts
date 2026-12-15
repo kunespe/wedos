@@ -9,6 +9,8 @@ export const API_SCOPES = ['services:read', 'services:write', 'customers:read'] 
 export const TICKET_STATUSES = ['open', 'waiting', 'closed'] as const;
 
 export type ServiceKind = (typeof SERVICE_KINDS)[number];
+// A website on the hosting: files, a CloudPanel site and the domain's mail. A VPS, management or domain service is none of these.
+export const WEB_KINDS = ['web', 'wp', 'app'] as const satisfies readonly ServiceKind[];
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export type ServiceStatus = (typeof SERVICE_STATUSES)[number];
 export type SuspensionReason = (typeof SUSPENSION_REASONS)[number];

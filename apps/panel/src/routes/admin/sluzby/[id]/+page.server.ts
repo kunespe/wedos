@@ -2,7 +2,8 @@ import { error, fail } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { audit } from '#lib/server/audit.ts';
-import { brokerEnabled, serverOps } from '#lib/server/broker.ts';
+import { brokerEnabled } from '#lib/server/broker.ts';
+import { serverOps } from '#lib/server/server-ops.ts';
 import { allPlans } from '#lib/server/catalog.ts';
 import { db } from '#lib/server/db/index.ts';
 import { customers, nodes, orders, paymentRequests, services } from '#lib/server/db/schema.ts';
@@ -13,7 +14,7 @@ import { createRenewalRequest, PaymentError } from '#lib/server/payments.ts';
 import { notifyServiceActive } from '#lib/server/notify-service.ts';
 import { probeHealth } from '#lib/server/prometheus.ts';
 import { refreshProbes } from '#lib/server/probes.ts';
-import { resumeService, ServiceStateError, suspendService } from '#lib/server/service-state.ts';
+import { mailDomainOf, resumeService, retryMailOf, ServiceStateError, suspendService } from '#lib/server/service-state.ts';
 import { clientInfoSchema } from '#lib/client-info.ts';
 import { SERVICE_STATUSES } from '#lib/constants.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -35,7 +36,10 @@ export const load: PageServerLoad = async (event) => {
 		service.orderId ? db.select({ id: orders.id, createdAt: orders.createdAt }).from(orders).where(eq(orders.id, service.orderId)) : [undefined],
 		paymentRows(eq(paymentRequests.serviceId, service.id)).limit(20)
 	]);
-	return { service, customer, plans, nodes: nodeRows, health: health.get(service.id)!, order, payments, brokerEnabled: brokerEnabled() };
+	// The domain whose mailboxes a suspension shuts (null: mail is left alone), for the confirmation.
+	const mailDomain = await mailDomainOf(db, serverOps, service);
+
+	return { service, customer, plans, nodes: nodeRows, health: health.get(service.id)!, order, payments, brokerEnabled: brokerEnabled(), mailDomain };
 };
 
 const serviceSchema = z.object({
@@ -88,7 +92,8 @@ export const actions: Actions = {
 			// Into or out of a suspension only through its rules, so the server, the reason and the notice follow.
 			try {
 				if (status === 'suspended') await suspendService(db, serverOps, service.id, 'manual', { message: 'Služba je dočasně pozastavená.' });
-				else await resumeService(db, serverOps, service.id, 'admin');
+				// Cancelling a suspended service keeps its mailboxes shut; only a return to running opens them.
+				else await resumeService(db, serverOps, service.id, 'admin', { reopenMail: status !== 'cancelled' });
 			} catch (e) {
 				if (e instanceof ServiceStateError) return fail(400, { error: e.message });
 				throw e;
@@ -128,8 +133,17 @@ export const actions: Actions = {
 		}
 		await audit(event, suspend ? 'web_suspend' : 'web_resume', service.cloudpanelSite, `služba ${service.id}${suspend ? `, ${reason}` : ''}`);
 		refreshProbes();
-		if (suspend) return { message: result.applied ? 'Web pozastaven, návštěvníci vidí chybu 503.' : 'Služba je vedená jako pozastavená; web už pozastavený byl.' };
-		return { message: 'Web znovu běží.' };
+		const mail = result.mailError ? ` ${result.mailError}` : result.mailChanged ? (suspend ? ' Přihlášení do schránek domény je zakázané, pošta dál chodí.' : ' Schránky domény jsou zase otevřené.') : '';
+		if (suspend) return { message: (result.applied ? 'Web pozastaven, návštěvníci vidí chybu 503.' : 'Služba je vedená jako pozastavená; web už pozastavený byl.') + mail };
+		return { message: 'Web znovu běží.' + mail };
+	},
+	mailRetry: async (event) => {
+		requireAdmin(event);
+		const service = await getService(Number(event.params.id));
+		const result = await retryMailOf(db, serverOps, service.id);
+		await audit(event, 'mail_retry', `služba ${service.id}`, result.error ? 'nepovedlo se' : result.changed ? 'schránky změněny' : 'beze změny');
+		if (result.error) return fail(400, { error: result.error });
+		return { message: result.changed ? 'Schránky jsou ve stavu, který služba potřebuje.' : 'Schránky byly v pořádku.' };
 	},
 	clientInfo: async (event) => {
 		requireAdmin(event);

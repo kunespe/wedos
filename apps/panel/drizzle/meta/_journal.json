@@ -43,6 +43,13 @@
       "when": 1797361398257,
       "tag": "0005_api_tokens_and_suspension",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1797375097046,
+      "tag": "0006_mail_suspension",
+      "breakpoints": true
     }
   ]
 }

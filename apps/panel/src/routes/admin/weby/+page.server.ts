@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { audit } from '#lib/server/audit.ts';
-import { serverOps } from '#lib/server/broker.ts';
+import { serverOps } from '#lib/server/server-ops.ts';
 import { refreshProbes } from '#lib/server/probes.ts';
 import { resumeService, ServiceStateError, suspendService } from '#lib/server/service-state.ts';
 import { eq } from 'drizzle-orm';

@@ -25,7 +25,7 @@ export async function mailcowRequest(path: string, body?: unknown, opts: Options
 		if (origin.username || origin.password || origin.search || origin.hash || origin.pathname !== '/') throw new Error();
 		if (origin.protocol !== 'https:' && !(origin.protocol === 'http:' && origin.hostname === '127.0.0.1')) throw new Error();
 	} catch { throw new MailcowError('Adresa API musí používat HTTPS nebo místní SSH tunel na 127.0.0.1.'); }
-	if (!/^(get|add|edit)\/[a-z-]+(?:\/[a-zA-Z0-9@._%+-]+)?$/.test(path)) throw new MailcowError('Nepovolená operace Mailcow.');
+	if (!/^(get|add|edit)\/[a-z-]+(?:\/[a-zA-Z0-9@._%+-]+){0,2}$/.test(path)) throw new MailcowError('Nepovolená operace Mailcow.');
 	let raw: unknown;
 	try {
 		const response = await (opts.fetch ?? fetch)(new URL('/api/v1/' + path, origin), {
@@ -59,6 +59,16 @@ const rows = (raw: unknown): Record<string, unknown>[] => {
 const n = (v: unknown) => Number.isFinite(Number(v)) ? Number(v) : 0;
 const active = (v: unknown) => v === true || v === 1 || v === '1';
 
+/**
+ * A mailbox's Mailcow `active` value: 1 open; 2 login disallowed while mail is still delivered (a suspended service, see
+ * mail-suspension.ts); 0 off, which refuses its mail.
+ */
+export type MailboxState = 0 | 1 | 2;
+export const mailboxState = (v: unknown): MailboxState => {
+	const n = v === true ? 1 : Number(v);
+	return n === 1 ? 1 : n === 2 ? 2 : 0;
+};
+
 /** Whitelist fields: mailbox API responses contain internal configuration too. */
 export async function mailcowSnapshot(opts: Options = {}) {
 	const [domains, mailboxes, aliases] = await Promise.all([
@@ -66,9 +76,21 @@ export async function mailcowSnapshot(opts: Options = {}) {
 	]);
 	return {
 		domains: rows(domains).map((r) => ({ domain: String(r.domain_name ?? r.domain ?? ''), description: String(r.description ?? ''), active: active(r.active), quotaMiB: r.max_quota_for_domain == null ? n(r.quota) : n(r.max_quota_for_domain) / 1048576, maxMailboxMiB: r.max_quota_for_mbox == null ? n(r.maxquota) : n(r.max_quota_for_mbox) / 1048576, mailboxes: n(r.mboxes_in_domain), mailboxLimit: n(r.max_num_mboxes_for_domain ?? r.mailboxes) })),
-		mailboxes: rows(mailboxes).map((r) => ({ address: String(r.username ?? ''), domain: String(r.domain ?? ''), name: String(r.name ?? ''), active: active(r.active), quotaBytes: n(r.quota), usedBytes: n(r.quota_used), messages: n(r.messages) })),
+		mailboxes: rows(mailboxes).map((r) => ({ address: String(r.username ?? ''), domain: String(r.domain ?? ''), name: String(r.name ?? ''), active: active(r.active), state: mailboxState(r.active), quotaBytes: n(r.quota), usedBytes: n(r.quota_used), messages: n(r.messages) })),
 		aliases: rows(aliases).filter((r) => r.address !== r.goto).map((r) => ({ address: String(r.address ?? ''), destination: String(r.goto ?? ''), active: active(r.active) }))
 	};
+}
+
+/**
+ * The mailboxes of one domain with their state. Mailcow answers an unknown domain with every mailbox the key manages, so the list
+ * is filtered to the domain here as well.
+ */
+export async function domainMailboxes(domain: string, opts: Options = {}): Promise<{ address: string; state: MailboxState }[]> {
+	const name = mailDomain.parse(domain);
+	return rows(await mailcowRequest(`get/mailbox/all/${name}`, undefined, opts))
+		.map((r) => ({ address: String(r.username ?? '').toLowerCase(), domain: String(r.domain ?? '').toLowerCase(), state: mailboxState(r.active) }))
+		.filter((r) => r.domain === name && r.address.endsWith('@' + name))
+		.map(({ address, state }) => ({ address, state }));
 }
 
 export const mailDomain = z.string().trim().toLowerCase().max(253).regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, 'Zadejte platnou doménu.');

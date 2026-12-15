@@ -73,9 +73,9 @@
 					<tr class="border-t border-line align-top">
 						<td class="px-4 py-3"><strong>{m.address}</strong><div class="text-xs text-muted">{m.name}</div></td>
 						<td class="px-4 py-3 whitespace-nowrap">{mib(m.usedBytes)} / {mib(m.quotaBytes)} MiB<div class="text-xs text-muted">{m.messages} zpráv</div></td>
-						<td class="px-4 py-3"><Pill tone={m.active ? 'ok' : 'off'}>{m.active ? 'Zapnutá' : 'Pozastavená'}</Pill></td>
+						<td class="px-4 py-3">{#if m.state === 2}<Pill tone="warn">Přihlášení zakázané</Pill><div class="mt-1 text-xs text-muted">Pozastavená služba; pošta dál chodí.</div>{:else}<Pill tone={m.active ? 'ok' : 'off'}>{m.active ? 'Zapnutá' : 'Pozastavená'}</Pill>{/if}</td>
 						<td class="px-4 py-3">
-							<form method="POST" action="?/state" use:enhance={keepResult()}><input type="hidden" name="address" value={m.address} /><input type="hidden" name="active" value={m.active ? 'false' : 'true'} /><Button size="sm" type="submit" variant="secondary">{m.active ? 'Pozastavit' : 'Zapnout'}</Button></form>
+							{#if m.state !== 2}<form method="POST" action="?/state" use:enhance={keepResult()}><input type="hidden" name="address" value={m.address} /><input type="hidden" name="active" value={m.active ? 'false' : 'true'} /><Button size="sm" type="submit" variant="secondary">{m.active ? 'Pozastavit' : 'Zapnout'}</Button></form>{/if}
 							<details class="mt-2"><summary class="cursor-pointer text-xs underline">Změnit heslo nebo kvótu</summary>
 								<form method="POST" action="?/password" use:enhance={keepResult({ reset: true })} class="mt-3 flex max-w-sm flex-col gap-2"><input type="hidden" name="address" value={m.address} /><label class="label" for="password-{m.address}">Nové heslo</label><input class="input" id="password-{m.address}" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required /><Button type="submit" size="sm">Změnit heslo</Button></form>
 								<form method="POST" action="?/quota" use:enhance={keepResult()} class="mt-3 flex max-w-sm flex-col gap-2"><input type="hidden" name="address" value={m.address} /><label class="label" for="quota-{m.address}">Kvóta (MiB)</label><input class="input" id="quota-{m.address}" name="quota" type="number" min="16" max="2048" value={mib(m.quotaBytes)} required /><Button type="submit" size="sm">Uložit kvótu</Button></form>

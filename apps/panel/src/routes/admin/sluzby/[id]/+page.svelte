@@ -163,6 +163,32 @@
 			{/if}
 		</Panel>
 
+		{#if s.mailSuspension}
+			<Panel title="Pošta">
+				<p class="mb-2 text-sm">
+					{#if s.status === 'suspended'}Přihlášení do {s.mailSuspension.addresses.length}
+						{s.mailSuspension.addresses.length === 1 ? 'schránky' : 'schránek'} domény <span class="mono">{s.mailSuspension.domain}</span> je zakázané; pošta do nich dál chodí. Obnovení otevře jen tyto schránky.
+					{:else}Schránky domény <span class="mono">{s.mailSuspension.domain}</span> zůstaly po pozastavení zavřené ({s.mailSuspension.addresses.length}).
+						{s.status === 'active' ? 'Panel je zkusí otevřít znovu.' : 'U zrušené služby zůstávají zavřené.'}
+					{/if}
+				</p>
+				{#if s.mailSuspension.addresses.length}
+					<details class="mb-2 text-xs text-muted">
+						<summary class="cursor-pointer">Schránky</summary>
+						<ul class="mono mt-1 break-all">{#each s.mailSuspension.addresses as address}<li>{address}</li>{/each}</ul>
+					</details>
+				{/if}
+				{#if s.mailSuspension.error}
+					<p class="mb-2 text-sm text-bad">{s.mailSuspension.error}</p>
+				{/if}
+				{#if s.mailSuspension.error || s.status === 'active'}
+					<form method="POST" action="?/mailRetry" use:enhance={keepResult()}>
+						<Button type="submit" size="sm" variant="secondary">Zkusit schránky znovu</Button>
+					</form>
+				{/if}
+			</Panel>
+		{/if}
+
 		{#if s.cloudpanelSite}
 			<Panel title="Provoz webu" brand="cloudpanel">
 				{#if !data.brokerEnabled}
@@ -184,7 +210,11 @@
 				{:else if confirmSuspend}
 					<form method="POST" action="?/webState" use:enhance={keepResult({ onDone: () => (confirmSuspend = false) })}>
 						<input type="hidden" name="suspend" value="1" />
-						<p class="mb-3 text-sm">Návštěvníci <span class="mono">{s.cloudpanelSite}</span> uvidí chybu 503, dokud web neobnovíte. Fakturor takové pozastavení neobnoví. Opravdu?</p>
+						<p class="mb-3 text-sm">
+							Návštěvníci <span class="mono">{s.cloudpanelSite}</span> uvidí chybu 503, dokud web neobnovíte.{#if data.mailDomain}
+								Do schránek domény <span class="mono">{data.mailDomain}</span> se nepůjde přihlásit (kromě kontaktní adresy zákazníka); pošta do nich dál chodí.{/if}
+							Fakturor takové pozastavení neobnoví. Opravdu?
+						</p>
 						<label class="mb-3 flex flex-col gap-1 text-sm">
 							<span class="label">Důvod</span>
 							<select class="input" name="reason">

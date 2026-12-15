@@ -1,12 +1,20 @@
 import { redirect } from '@sveltejs/kit';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { clearSessionCookie, SESSION_COOKIE, validateSession } from '#lib/server/auth/session.ts';
+import { building } from '$app/env';
+import { db } from '#lib/server/db/index.ts';
 import { refreshProbes } from '#lib/server/probes.ts';
+import { serverOps } from '#lib/server/server-ops.ts';
+import { retryMail } from '#lib/server/service-state.ts';
 import { storefrontOrigins } from '#lib/server/public-api.ts';
 
 // Services can change outside the panel (imports, direct SQL), so rebuild the monitoring targets on start.
 export const init: ServerInit = () => {
 	refreshProbes();
+	// Mail steps of suspensions that did not go through (Mailcow down) are tried again every ten minutes.
+	if (!building) {
+		setInterval(() => void retryMail(db, serverOps).catch((e) => console.error('[mail-suspension] retry failed', e)), 10 * 60 * 1000).unref();
+	}
 };
 
 // Paths reachable before the second factor is done.

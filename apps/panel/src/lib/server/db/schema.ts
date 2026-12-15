@@ -209,6 +209,9 @@ export const services = mysqlTable(
 		suspendedReason: mysqlEnum('suspended_reason', SUSPENSION_REASONS),
 		suspendedAt: datetime('suspended_at', { mode: 'date' }),
 		suspensionNotice: json('suspension_notice').$type<SuspensionNotice>(),
+		// The mailboxes of the website's domain a suspension shut (Mailcow "login disallowed", mail still delivered), recorded before
+		// the change; a resume lets back in only these. error: the last mail step did not go through and is retried.
+		mailSuspension: json('mail_suspension').$type<MailSuspension>(),
 		createdAt: createdAt(),
 		updatedAt: updatedAt()
 	},
@@ -223,6 +226,7 @@ export const services = mysqlTable(
 
 /** What a suspended service tells its visitors: a message, and for an unpaid invoice its number and where to pay it. */
 export type SuspensionNotice = { message: string; invoice?: string; pay_url?: string };
+export type MailSuspension = { domain: string; addresses: string[]; error: string | null };
 
 /**
  * Tokens of machine integrations (Fakturor) for /api/v1: only the SHA-256 of the token is kept, each is

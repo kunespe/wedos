@@ -56,7 +56,7 @@ Projekt používá Python, Flask, Nginx a systemd; nevyžaduje placený hostingo
 | WordPress | Záloha, kontrola dat, aktualizace menších vydání jádra, pluginů a šablon | Čeká na připojené a ověřené S3 |
 | Zálohy | Restic, šifrování, S3 a kontrola zpětným stažením | Připravené; AWS úložiště zatím není připojené |
 | Fakturor | Předplatná, expirace, přiřazení stabilního ID k webu | Synchronizace každých 10 minut |
-| Pozastavení | Ruční pozastavení a obnovení PHP/statických webů, a kvůli neuhrazené faktuře z Fakturoru (`/api/v1`); návštěvník vidí stránku SERVEROS s důvodem a číslem dokladu (503, noindex, z `/var/www/serveros-suspended/<doména>`) | Dostupné; Node/Bun služby zatím nepodporované |
+| Pozastavení | Ruční pozastavení a obnovení PHP/statických webů, a kvůli neuhrazené faktuře z Fakturoru (`/api/v1`); návštěvník vidí stránku SERVEROS s důvodem a číslem dokladu (503, noindex, z `/var/www/serveros-suspended/<doména>`); u webu se pak zakáže přihlášení do otevřených schránek jeho domény v Mailcow (stav 2, pošta dál chodí) kromě kontaktní adresy zákazníka, obnovení otevře jen je a když Mailcow selže, panel to zkouší znovu | Dostupné; Node/Bun služby zatím nepodporované |
 | Vypínání po expiraci | Vyhodnocení platnosti a 7 dní tolerance | Pouze sledování; automatické provedení není aktivované ani napojené |
 
 Stav nasazení zachycený v tomto repozitáři je z **8. října 2026**. Historické

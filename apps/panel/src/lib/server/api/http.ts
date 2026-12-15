@@ -151,11 +151,20 @@ export async function nodesById(): Promise<Map<number, { id: number; name: strin
  * may read services.
  */
 export async function stateResponse(event: RequestEvent, token: Token, result: StateChange, action: string, details: string): Promise<Response> {
-	if (result.changed || result.noticeChanged) {
-		await auditApi(event, token, action, `služba ${result.serviceId}`, `${details}${result.applied ? '' : ', na serveru beze změny'}`);
+	if (result.changed || result.noticeChanged || result.mailChanged || result.mailError) {
+		const server = result.applied || result.mailChanged ? '' : ', na serveru beze změny';
+		const mail = result.mailChanged ? ', schránky domény změněny' : result.mailError ? ', schránky se zkusí znovu' : '';
+		await auditApi(event, token, action, `služba ${result.serviceId}`, `${details}${server}${mail}`);
 		refreshProbes();
 	}
-	const body: Record<string, unknown> = { status: result.status, reason: result.reason, applied: result.applied, changed: result.changed, notice_changed: result.noticeChanged };
+	const body: Record<string, unknown> = {
+		status: result.status,
+		reason: result.reason,
+		applied: result.applied,
+		changed: result.changed,
+		notice_changed: result.noticeChanged,
+		mail: { changed: result.mailChanged, error: result.mailError }
+	};
 	if (token.scopes.includes('services:read')) {
 		const [service] = await db.select().from(services).where(eq(services.id, result.serviceId));
 		// Without usage: a write answers as soon as the server changed, and Fakturor reads usage from the next sync.

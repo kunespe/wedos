@@ -1,7 +1,7 @@
 // Structured client requests ("Požadavky"). Client-safe: used by the picker UI, server validation and admin rendering.
 // Every request is carried out by hand by the team; these definitions only shape what the customer tells us.
 import { z } from 'zod';
-import type { ServiceKind, TicketCategory } from './constants';
+import { WEB_KINDS, type ServiceKind, type TicketCategory } from './constants';
 
 export type FieldOption = { value: string; label: string };
 export type FieldSpec = {
@@ -43,7 +43,6 @@ export const TTLS = [
 	{ value: '86400', label: '1 den' }
 ] as const;
 
-const WEB_KINDS = ['web', 'wp', 'app'] as const satisfies readonly ServiceKind[];
 const HOSTED_KINDS = ['web', 'wp', 'app', 'vps', 'management'] as const satisfies readonly ServiceKind[];
 
 export const REQUESTS: Record<TicketCategory, RequestDef> = {
