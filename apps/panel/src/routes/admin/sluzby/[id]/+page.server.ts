@@ -2,7 +2,7 @@ import { error, fail } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { audit } from '#lib/server/audit.ts';
-import { broker, BrokerError, brokerEnabled } from '#lib/server/broker.ts';
+import { brokerEnabled, serverOps } from '#lib/server/broker.ts';
 import { allPlans } from '#lib/server/catalog.ts';
 import { db } from '#lib/server/db/index.ts';
 import { customers, nodes, orders, paymentRequests, services } from '#lib/server/db/schema.ts';
@@ -13,6 +13,7 @@ import { createRenewalRequest, PaymentError } from '#lib/server/payments.ts';
 import { notifyServiceActive } from '#lib/server/notify-service.ts';
 import { probeHealth } from '#lib/server/prometheus.ts';
 import { refreshProbes } from '#lib/server/probes.ts';
+import { resumeService, ServiceStateError, suspendService } from '#lib/server/service-state.ts';
 import { clientInfoSchema } from '#lib/client-info.ts';
 import { SERVICE_STATUSES } from '#lib/constants.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -73,20 +74,36 @@ export const actions: Actions = {
 	update: async (event) => {
 		requireAdmin(event);
 		const service = await getService(Number(event.params.id));
-		const { data, errors } = parseForm(serviceSchema, await event.request.formData());
+		const form = await event.request.formData();
+		const { data, errors } = parseForm(serviceSchema, form);
 		if (!data) return fail(400, { errors });
+		// The status the page was loaded with: unchanged, it is not written, so a suspension Fakturor made meanwhile stays.
+		const { status, ...fields } = data;
+		const statusChanged = status !== String(form.get('loadedStatus') ?? service.status) && status !== service.status;
 		if (data.fakturorSubscriptionId) {
 			const [taken] = await db.select({ id: services.id }).from(services).where(eq(services.fakturorSubscriptionId, data.fakturorSubscriptionId));
 			if (taken && taken.id !== service.id) return fail(400, { errors: { fakturorSubscriptionId: `Předplatné už má služba #${taken.id}.` } });
 		}
-		await db.update(services).set(data).where(eq(services.id, service.id));
-		const changed = Object.entries(data)
+		if (statusChanged && (status === 'suspended' || service.status === 'suspended')) {
+			// Into or out of a suspension only through its rules, so the server, the reason and the notice follow.
+			try {
+				if (status === 'suspended') await suspendService(db, serverOps, service.id, 'manual', { message: 'Služba je dočasně pozastavená.' });
+				else await resumeService(db, serverOps, service.id, 'admin');
+			} catch (e) {
+				if (e instanceof ServiceStateError) return fail(400, { error: e.message });
+				throw e;
+			}
+		}
+		// Out of a suspension the record takes the chosen status (running, or cancelled); into one, the rules already set it.
+		const write = statusChanged && status !== 'suspended' ? { ...fields, status } : fields;
+		await db.update(services).set(write).where(eq(services.id, service.id));
+		const changed = Object.entries({ ...fields, ...(statusChanged ? { status } : {}) })
 			.filter(([k, v]) => String(service[k as keyof typeof service] ?? '') !== String(v ?? ''))
 			.map(([k]) => k);
 		await audit(event, 'service_update', `služba ${service.id}`, changed.join(', '));
 		refreshProbes();
 		// First activation: the customer learns their service is live (manual provisioning is done).
-		if (service.status === 'pending' && data.status === 'active') {
+		if (service.status === 'pending' && statusChanged && status === 'active') {
 			const sent = await notifyServiceActive(service.id);
 			return { message: sent ? 'Služba běží. Zákazník dostal e-mail s detaily.' : 'Služba běží. E-mail zákazníkovi se neodeslal (SMTP není nastavené), dejte mu vědět sami.' };
 		}
@@ -95,18 +112,24 @@ export const actions: Actions = {
 	webState: async (event) => {
 		requireAdmin(event);
 		const service = await getService(Number(event.params.id));
-		const suspend = (await event.request.formData()).get('suspend') === '1';
+		const form = await event.request.formData();
+		const suspend = form.get('suspend') === '1';
+		const reason = form.get('reason') === 'abuse' ? 'abuse' : 'manual';
 		if (!service.cloudpanelSite) return fail(400, { error: 'Služba nemá přiřazený web v CloudPanelu.' });
+		let result;
 		try {
-			await broker('web_state', { domain: service.cloudpanelSite, suspend });
+			// The team's own suspension: only a person lifts it, a billing resume from Fakturor does not.
+			result = suspend
+				? await suspendService(db, serverOps, service.id, reason, { message: 'Služba je dočasně pozastavená.' })
+				: await resumeService(db, serverOps, service.id, 'admin');
 		} catch (e) {
-			if (e instanceof BrokerError) return fail(400, { error: e.message });
+			if (e instanceof ServiceStateError) return fail(400, { error: e.message });
 			throw e;
 		}
-		await db.update(services).set({ status: suspend ? 'suspended' : 'active' }).where(eq(services.id, service.id));
-		await audit(event, suspend ? 'web_suspend' : 'web_resume', service.cloudpanelSite, `služba ${service.id}`);
+		await audit(event, suspend ? 'web_suspend' : 'web_resume', service.cloudpanelSite, `služba ${service.id}${suspend ? `, ${reason}` : ''}`);
 		refreshProbes();
-		return { message: suspend ? 'Web pozastaven, návštěvníci vidí 503.' : 'Web znovu běží.' };
+		if (suspend) return { message: result.applied ? 'Web pozastaven, návštěvníci vidí chybu 503.' : 'Služba je vedená jako pozastavená; web už pozastavený byl.' };
+		return { message: 'Web znovu běží.' };
 	},
 	clientInfo: async (event) => {
 		requireAdmin(event);

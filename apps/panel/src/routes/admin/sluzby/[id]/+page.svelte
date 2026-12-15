@@ -10,7 +10,7 @@
 	import Panel from '#lib/components/Panel.svelte';
 	import ServiceKind from '#lib/components/ServiceKind.svelte';
 	import { SERVICE_STATUSES } from '#lib/constants.ts';
-	import { czk, date, dateTime, daysUntil, periodTotal, SERVICE_STATUS_LABEL } from '#lib/format.ts';
+	import { czk, date, dateTime, daysUntil, periodTotal, SERVICE_STATUS_LABEL, SUSPENSION_REASON_LABEL } from '#lib/format.ts';
 	import PaymentList from '../../platby/PaymentList.svelte';
 	import ServiceStatus from '../ServiceStatus.svelte';
 	import ClientInfoPanel from './ClientInfoPanel.svelte';
@@ -65,6 +65,7 @@
 					</select>
 				</Field>
 				<Field label="Stav" id="f-status">
+					<input type="hidden" name="loadedStatus" value={s.status} />
 					<select class="input" id="f-status" name="status">
 						{#each SERVICE_STATUSES as st (st)}<option value={st} selected={st === s.status}>{SERVICE_STATUS_LABEL[st]}</option>{/each}
 					</select>
@@ -145,7 +146,7 @@
 				<dt class="flex items-center gap-1.5 text-muted"><BrandIcon name="fakturor" size={14} />Fakturor</dt>
 				<dd class="mono">{s.fakturorSubscriptionId ? `#${s.fakturorSubscriptionId}` : 'nepropojeno'}</dd>
 			</dl>
-			<p class="mt-3 text-xs text-muted">Pozastavení po splatnosti nikdy neproběhne samo. Vždy ho spouští člověk tady nebo v sekci Weby.</p>
+			<p class="mt-3 text-xs text-muted">Kvůli neuhrazené faktuře může službu pozastavit Fakturor (Administrace → Integrace) a po zaplacení ji sám obnoví; ruční držení tomu zabrání.</p>
 		</Panel>
 
 		<Panel title="Platby" flush>
@@ -169,13 +170,28 @@
 				{:else if s.status === 'suspended'}
 					<form method="POST" action="?/webState" use:enhance={keepResult()}>
 						<input type="hidden" name="suspend" value="0" />
-						<p class="mb-3 text-sm">Web <span class="mono">{s.cloudpanelSite}</span> je pozastavený.</p>
+						<p class="mb-1 text-sm">Web <span class="mono">{s.cloudpanelSite}</span> je pozastavený: {SUSPENSION_REASON_LABEL[s.suspendedReason ?? 'manual']}{#if s.suspendedAt}, od {dateTime(s.suspendedAt)}{/if}.</p>
+						{#if s.suspensionNotice}
+							<p class="mb-3 text-xs text-muted">
+								Návštěvníkům: „{s.suspensionNotice.message}“{#if s.suspensionNotice.invoice}, faktura {s.suspensionNotice.invoice}{/if}
+							</p>
+						{/if}
+						{#if s.suspendedReason === 'billing'}
+							<p class="mb-3 text-xs text-muted">Pozastavil Fakturor kvůli neuhrazené faktuře; po zaplacení ho obnoví sám.</p>
+						{/if}
 						<Button type="submit" variant="primary">Obnovit web</Button>
 					</form>
 				{:else if confirmSuspend}
 					<form method="POST" action="?/webState" use:enhance={keepResult({ onDone: () => (confirmSuspend = false) })}>
 						<input type="hidden" name="suspend" value="1" />
-						<p class="mb-3 text-sm">Návštěvníci <span class="mono">{s.cloudpanelSite}</span> uvidí chybu 503, dokud web neobnovíte. Opravdu?</p>
+						<p class="mb-3 text-sm">Návštěvníci <span class="mono">{s.cloudpanelSite}</span> uvidí chybu 503, dokud web neobnovíte. Fakturor takové pozastavení neobnoví. Opravdu?</p>
+						<label class="mb-3 flex flex-col gap-1 text-sm">
+							<span class="label">Důvod</span>
+							<select class="input" name="reason">
+								<option value="manual">Ruční pozastavení</option>
+								<option value="abuse">Zneužití</option>
+							</select>
+						</label>
 						<div class="flex gap-2">
 							<Button type="submit" variant="danger">Pozastavit</Button>
 							<Button variant="ghost" onclick={() => (confirmSuspend = false)}>Zpět</Button>

@@ -1,7 +1,15 @@
 import { createConnection } from 'node:net';
 import { BROKER_SOCKET } from '$app/env/private';
 
-export class BrokerError extends Error {}
+/** A broker failure: `refused` when the broker answered no (a rule), otherwise it could not be reached or did not answer in time. */
+export class BrokerError extends Error {
+	constructor(
+		message: string,
+		readonly refused = false
+	) {
+		super(message);
+	}
+}
 
 export const brokerEnabled = () => BROKER_SOCKET !== '';
 
@@ -27,7 +35,7 @@ export function broker<T = unknown>(op: string, data: Record<string, unknown> = 
 			try {
 				const result = JSON.parse(buffer) as { ok: boolean; data?: T; error?: string };
 				if (result.ok) resolve(result.data as T);
-				else reject(new BrokerError(result.error ?? 'Operace selhala.'));
+				else reject(new BrokerError(result.error ?? 'Operace selhala.', true));
 			} catch {
 				reject(new BrokerError('Neplatná odpověď provozní služby.'));
 			}
@@ -83,3 +91,21 @@ export interface Snapshot {
 	update_check_running: boolean;
 	timestamp: number;
 }
+
+/** A suspension notice as the broker gets it (snake_case, as every broker payload). */
+export type BrokerNotice = { message: string; invoice?: string; pay_url?: string };
+
+/**
+ * What suspending and resuming a service needs of the server: switch a CloudPanel site's state (web_state) and read whether the
+ * site carries the team's manual exception from shutdown for non-payment (broker state, set in Administrace → Fakturace).
+ */
+export const serverOps = {
+	async webState(domain: string, suspend: boolean, notice: BrokerNotice | null): Promise<void> {
+		await broker('web_state', { domain, suspend, notice });
+	},
+	async heldBySite(domain: string): Promise<boolean> {
+		const snapshot = await broker<Snapshot>('snapshot');
+
+		return snapshot.sites.some((site) => site.domain_name === domain && site.management.manual_hold === true);
+	}
+};

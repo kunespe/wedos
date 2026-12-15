@@ -96,6 +96,8 @@ export const actions: Actions = {
 			{ action: 'hosting_settings', subject: domain, details: `předplatné ${subscription_id || 'žádné'}${manual_hold ? ', ruční výjimka' : ''}` }
 		);
 		if (!r.ok) return r.failure;
+		// The panel's flag is what a billing suspension checks first: the site's services take the exception too.
+		await db.update(services).set({ manualHold: manual_hold }).where(eq(services.cloudpanelSite, domain));
 		return { message: `Propojení webu ${domain} uloženo.` };
 	}
 };

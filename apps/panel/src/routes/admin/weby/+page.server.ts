@@ -1,4 +1,8 @@
 import { fail } from '@sveltejs/kit';
+import { audit } from '#lib/server/audit.ts';
+import { serverOps } from '#lib/server/broker.ts';
+import { refreshProbes } from '#lib/server/probes.ts';
+import { resumeService, ServiceStateError, suspendService } from '#lib/server/service-state.ts';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { customers, services } from '#lib/server/db/schema.ts';
@@ -56,12 +60,29 @@ export const load: PageServerLoad = async (event) => {
 
 export const actions: Actions = {
 	webState: async (event) => {
+		requireAdmin(event);
 		const form = await event.request.formData();
 		const domain = String(form.get('domain') ?? '');
 		const suspend = form.get('suspend') === 'true';
 		if (!DOMAIN_RE.test(domain)) return fail(400, { error: 'Neplatná doména.' });
-		const r = await brokerAction(event, 'web_state', { domain, suspend }, { action: suspend ? 'web_suspend' : 'web_resume', subject: domain });
-		if (!r.ok) return r.failure;
+		// A site of services goes through their suspension rules (a manual one Fakturor never lifts); an unlinked site straight to the broker.
+		const linked = await db.select({ id: services.id }).from(services).where(eq(services.cloudpanelSite, domain));
+		if (linked.length > 0) {
+			try {
+				for (const { id } of linked) {
+					if (suspend) await suspendService(db, serverOps, id, 'manual', { message: 'Služba je dočasně pozastavená.' });
+					else await resumeService(db, serverOps, id, 'admin');
+				}
+			} catch (e) {
+				if (e instanceof ServiceStateError) return fail(400, { error: e.message });
+				throw e;
+			}
+			await audit(event, suspend ? 'web_suspend' : 'web_resume', domain, linked.map(({ id }) => `služba ${id}`).join(', '));
+			refreshProbes();
+		} else {
+			const r = await brokerAction(event, 'web_state', { domain, suspend }, { action: suspend ? 'web_suspend' : 'web_resume', subject: domain });
+			if (!r.ok) return r.failure;
+		}
 		return { message: suspend ? `Web ${domain} je pozastavený a vrací 503.` : `Web ${domain} znovu běží.` };
 	},
 	createSite: async (event) => {

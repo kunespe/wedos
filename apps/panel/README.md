@@ -5,7 +5,7 @@ Klientská zóna a administrace SERVEROS na `panel.serveros.cz`. SvelteKit 3 (Sv
 - **Zákazník** (`/app`) vidí své služby, jejich dostupnost, domény, předplatné a podporu.
 - **Správce** (`/admin`) vyřizuje objednávky, zakládá zákazníky a služby a obsluhuje server přes stávající broker.
 
-Zřizování je ruční: objednávka ze serveros.cz přijde do `/admin/objednavky`. Správce ji převede na zákazníka a službu ve stavu „Zřizujeme“, server připraví podle `docs/runbook-objednavka.md` a pak službu přepne na „Běží“. Panel sám nic na serveru nespouští, kromě akcí, které správce výslovně klikne. Ty jdou přes `dashboard/broker.py` (Unix socket, pevný seznam operací).
+Zřizování je ruční: objednávka ze serveros.cz přijde do `/admin/objednavky`. Správce ji převede na zákazníka a službu ve stavu „Zřizujeme“, server připraví podle `docs/runbook-objednavka.md` a pak službu přepne na „Běží“. Panel sám nic na serveru nespouští, kromě akcí, které správce výslovně klikne, a pozastavení či obnovení služby kvůli neuhrazené faktuře, o které požádá Fakturor přes `/api/v1` s tokenem z Administrace → Integrace. Obojí jde přes `dashboard/broker.py` (Unix socket, pevný seznam operací).
 
 ## Lokální vývoj
 
@@ -49,6 +49,7 @@ Testy: `pnpm check`, `pnpm test`. Databázové testy potřebují `TEST_DATABASE_
 - `src/lib/server/probes.ts`: zapisuje cíle pro monitoring (Alloy blackbox) z aktivních služeb.
 - `src/lib/server/wedos.ts`: klient WEDOS WAPI (registrace, prodloužení, převody a kontakty domén).
 - `src/routes/api/orders`: veřejné API objednávkového formuláře (CORS jen pro serveros.cz, honeypot, limit).
+- `src/routes/api/v1`, `src/lib/server/api/`: strojové API pro Fakturor. Token (jen otisk SHA-256 v `api_tokens`) platí jen z povolených adres a na vybraná oprávnění (`services:read`, `services:write`, `customers:read`); tokeny zakládá a ruší správce v `/admin/integrace`. Fakturor smí službu pozastavit a obnovit jen kvůli neuhrazené faktuře (`suspended_reason = billing`): ruční pozastavení a zneužití obnoví jen správce a ruční výjimka (služba nebo web v Administrace → Fakturace) pozastavení kvůli platbám nedovolí. Pravidla jsou v `src/lib/server/service-state.ts`, kudy jde i tlačítko správce. Povolené adresy kontroluje panel podle `X-Forwarded-For` od nginx; panel naslouchá na 127.0.0.1:3000, takže proces na stejném stroji by adresu mohl podvrhnout. Hlavní ochranou je proto token; omezit port jen na nginx (vlastník v iptables, nebo Unix socket) je úkol provozu.
 - `src/routes/internal/metrics`: obchodní metriky pro Prometheus, jen z loopbacku.
 
 ## WEDOS (registrace domén)

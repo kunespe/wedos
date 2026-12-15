@@ -100,10 +100,10 @@ Název služby není stabilní identifikátor.
 - Chyba API, neplatný klíč nebo neaktuální odpověď zachovává provozní stav.
   Poslední úspěšná data zůstávají jen informativní.
 
-Adaptér nyní **pouze synchronizuje a navrhuje akci**. Pro aktivaci automatických
-změn je potřeba doplnit nový úspěšný dotaz před každým vypnutím, provedení
-operace přes broker a evidenci důvodu pozastavení. Automatická obnova pak
-smí zapnout pouze hosting pozastavený kvůli expiraci, nikoliv ruční blokaci.
+Adaptér `dashboard/fakturor.py` **pouze synchronizuje a navrhuje akci**. Pozastavení
+kvůli neuhrazené faktuře nově rozhoduje Fakturor a posílá ho panelu přes `/api/v1`
+(viz `apps/panel/README.md`): panel eviduje důvod pozastavení, provede ho přes broker
+a obnova z Fakturoru zapne jen službu pozastavenou kvůli platbě, nikoliv ruční blokaci.
 
 `operations/billing-plan.py` je starší samostatný prototyp. Aktivní integrace
 Fakturoru používá `dashboard/fakturor.py`.

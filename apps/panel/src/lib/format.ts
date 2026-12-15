@@ -62,6 +62,13 @@ export const KIND_LABEL: Record<string, string> = {
 	domain: 'Doména'
 };
 
+/** Why a service is suspended, in Czech. */
+export const SUSPENSION_REASON_LABEL: Record<string, string> = {
+	billing: 'neuhrazená faktura',
+	manual: 'ruční pozastavení',
+	abuse: 'zneužití'
+};
+
 export const SERVICE_STATUS_LABEL: Record<string, string> = {
 	pending: 'Zřizujeme',
 	active: 'Běží',

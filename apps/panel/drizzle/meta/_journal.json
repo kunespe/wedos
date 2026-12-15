@@ -36,6 +36,13 @@
       "when": 1795092777604,
       "tag": "0004_consumer_immediate_start",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1797361398257,
+      "tag": "0005_api_tokens_and_suspension",
+      "breakpoints": true
     }
   ]
 }

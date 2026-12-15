@@ -9,6 +9,7 @@
 		Globe,
 		HardDrive,
 		History,
+		KeyRound,
 		LayoutDashboard,
 		LifeBuoy,
 		Mail,
@@ -58,6 +59,7 @@
 				{ href: '/admin/monitoring', label: 'Monitoring', icon: Gauge },
 				{ href: '/admin/cenik', label: 'Ceník', icon: Tags },
 				{ href: '/admin/spravci', label: 'Správci', icon: Activity },
+				{ href: '/admin/integrace', label: 'Integrace', icon: KeyRound },
 				{ href: '/admin/audit', label: 'Historie', icon: History }
 			]
 		}

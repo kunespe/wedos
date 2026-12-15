@@ -41,7 +41,10 @@ describe('broker client', () => {
 		expect(seen.at(-1)).toEqual({ op: 'snapshot', data: {} });
 	});
 	it('turns broker errors into BrokerError', async () => {
-		await expect(broker('rm_rf', {}, socketPath)).rejects.toThrow(new BrokerError('Nepovolená operace'));
+		const refused = broker('rm_rf', {}, socketPath);
+		await expect(refused).rejects.toBeInstanceOf(BrokerError);
+		// The broker answered no: a refusal, not an outage.
+		await expect(refused).rejects.toMatchObject({ message: 'Nepovolená operace', refused: true });
 	});
 	it('fails cleanly when the socket is missing', async () => {
 		await expect(broker('snapshot', {}, join(dir, 'missing.sock'))).rejects.toBeInstanceOf(BrokerError);

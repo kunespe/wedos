@@ -18,9 +18,11 @@ import {
 	PAYMENT_STATUSES,
 	SERVICE_KINDS,
 	SERVICE_STATUSES,
+	SUSPENSION_REASONS,
 	TICKET_CATEGORIES,
 	TICKET_STATUSES
 } from '../../constants.ts';
+import type { ApiScope } from '../../constants.ts';
 import type { OrderDomain } from '../../domains.ts';
 
 const id = () => int('id').primaryKey().autoincrement();
@@ -203,10 +205,43 @@ export const services = mysqlTable(
 		note: text('note'),
 		// Connection details shown to the customer (host, SFTP user, nameservers...). Never passwords.
 		clientInfo: json('client_info').$type<{ label: string; value: string }[]>(),
+		// Why it is suspended (billing lifts only billing), since when, and what the visitor is told.
+		suspendedReason: mysqlEnum('suspended_reason', SUSPENSION_REASONS),
+		suspendedAt: datetime('suspended_at', { mode: 'date' }),
+		suspensionNotice: json('suspension_notice').$type<SuspensionNotice>(),
 		createdAt: createdAt(),
 		updatedAt: updatedAt()
 	},
-	(t) => [index('services_customer').on(t.customerId), index('services_status').on(t.status)]
+	(t) => [
+		index('services_customer').on(t.customerId),
+		index('services_status').on(t.status),
+		// Not unique in the database: production data could not be checked before the migration. The admin form refuses a
+		// duplicate and Fakturor refuses to act on a subscription two services share.
+		index('services_fakturor_subscription').on(t.fakturorSubscriptionId)
+	]
+);
+
+/** What a suspended service tells its visitors: a message, and for an unpaid invoice its number and where to pay it. */
+export type SuspensionNotice = { message: string; invoice?: string; pay_url?: string };
+
+/**
+ * Tokens of machine integrations (Fakturor) for /api/v1: only the SHA-256 of the token is kept, each is
+ * limited to the addresses it may come from and to its scopes, and is revoked rather than deleted.
+ */
+export const apiTokens = mysqlTable(
+	'api_tokens',
+	{
+		id: id(),
+		name: varchar('name', { length: 80 }).notNull(),
+		tokenHash: varchar('token_hash', { length: 64 }).notNull(),
+		ipAllowlist: json('ip_allowlist').$type<string[]>().notNull(),
+		scopes: json('scopes').$type<ApiScope[]>().notNull(),
+		createdById: int('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+		lastUsedAt: datetime('last_used_at', { mode: 'date' }),
+		revokedAt: datetime('revoked_at', { mode: 'date' }),
+		createdAt: createdAt()
+	},
+	(t) => [uniqueIndex('api_tokens_hash').on(t.tokenHash)]
 );
 
 export const domains = mysqlTable(
