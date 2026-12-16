@@ -10,12 +10,13 @@
 		account,
 		iban,
 		dueDate,
-		copy = true
-	}: { qr: string | null; amount: number; vs: string; account: string; iban: string; dueDate: string; copy?: boolean } = $props();
+		copy = true,
+		amountText
+	}: { qr: string | null; amount: number; vs: string; account: string; iban: string; dueDate: string; copy?: boolean; amountText?: string } = $props();
 
 	const rows = $derived(
 		[
-			{ k: 'Částka', v: czk(amount), raw: String(amount), strong: true },
+			{ k: 'Částka', v: amountText ?? czk(amount), raw: String(amount), strong: true },
 			{ k: 'Číslo účtu', v: account, raw: account },
 			{ k: 'Variabilní symbol', v: vs, raw: vs, strong: true },
 			{ k: 'IBAN', v: iban, raw: iban },
@@ -27,7 +28,7 @@
 <div class="slip flex flex-col gap-4 sm:flex-row sm:items-start">
 	{#if qr}
 		<figure class="flex shrink-0 flex-col items-center gap-1.5">
-			<div class="qr size-44 rounded-[6px] border border-line bg-white p-2.5" role="img" aria-label="QR kód pro platbu {czk(amount)}, variabilní symbol {vs}">
+			<div class="qr size-44 rounded-[6px] border border-line bg-white p-2.5" role="img" aria-label="QR kód pro platbu {amountText ?? czk(amount)}, variabilní symbol {vs}">
 				{@html qr}
 			</div>
 			<figcaption class="text-xs text-muted">Naskenujte v aplikaci banky</figcaption>

@@ -2,6 +2,9 @@ const TZ = 'Europe/Prague';
 
 const money = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 0 });
 export const czk = (n: number | null | undefined) => (n == null ? 'Individuálně' : `${money.format(n)} Kč`);
+const moneyMinor = new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** An amount in haléře as a document prints it: "2 407,90 Kč". */
+export const czkMinor = (minor: number) => `${moneyMinor.format(minor / 100)} Kč`;
 
 /** Yearly billing charges this many months. Keep in sync with catalog/plans.json. */
 export const YEARLY_MONTHS = 10;

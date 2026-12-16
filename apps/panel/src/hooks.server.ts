@@ -4,6 +4,7 @@ import { clearSessionCookie, SESSION_COOKIE, validateSession } from '#lib/server
 import { building } from '$app/env';
 import { db } from '#lib/server/db/index.ts';
 import { refreshProbes } from '#lib/server/probes.ts';
+import { syncFakturorServices } from '#lib/server/fakturor-billing.ts';
 import { serverOps } from '#lib/server/server-ops.ts';
 import { retryMail } from '#lib/server/service-state.ts';
 import { storefrontOrigins } from '#lib/server/public-api.ts';
@@ -11,9 +12,14 @@ import { storefrontOrigins } from '#lib/server/public-api.ts';
 // Services can change outside the panel (imports, direct SQL), so rebuild the monitoring targets on start.
 export const init: ServerInit = () => {
 	refreshProbes();
-	// Mail steps of suspensions that did not go through (Mailcow down) are tried again every ten minutes.
+	// Every ten minutes: mail steps of suspensions that did not go through (Mailcow down), and which services Fakturor renews.
 	if (!building) {
-		setInterval(() => void retryMail(db, serverOps).catch((e) => console.error('[mail-suspension] retry failed', e)), 10 * 60 * 1000).unref();
+		const syncFakturor = () => void syncFakturorServices(db).catch((e) => console.error('[fakturor] sync failed', e instanceof Error ? e.message : e));
+		syncFakturor();
+		setInterval(() => {
+			void retryMail(db, serverOps).catch((e) => console.error('[mail-suspension] retry failed', e));
+			syncFakturor();
+		}, 10 * 60 * 1000).unref();
 	}
 };
 

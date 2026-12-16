@@ -3,6 +3,7 @@ import { requireClient } from '#lib/server/guards.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domains, paymentRequests, plans, services, tickets } from '#lib/server/db/schema.ts';
 import { clientServiceColumns, healthOf } from '#lib/server/client-area.ts';
+import { clientFakturorDocuments } from '#lib/server/client-fakturor.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -33,5 +34,5 @@ export const load: PageServerLoad = async (event) => {
 			.orderBy(asc(paymentRequests.dueDate))
 	]);
 	const health = await healthOf(serviceRows.filter((s) => s.status === 'active').map((s) => s.id));
-	return { name: user.name, services: serviceRows, health, openTickets, expiringDomains, unpaid };
+	return { name: user.name, services: serviceRows, health, openTickets, expiringDomains, unpaid, fakturor: clientFakturorDocuments(db, user.customerId) };
 };

@@ -4,6 +4,7 @@ import { PAYMENT_ACCOUNT, PAYMENT_DUE_DAYS, PAYMENT_IBAN, SUPPLIER_ADDRESS, SUPP
 import { periodTotal } from '../format';
 import { nextCoverage, spayd, variableSymbol, withVat } from '../payments';
 import type { Db } from './db/client';
+import { billedByFakturor } from './fakturor';
 import { paymentRequests, services } from './db/schema';
 
 export class PaymentError extends Error {}
@@ -26,6 +27,11 @@ export async function createPaymentRequest(
 	input: { customerId: number; serviceId?: number | null; description: string; net: number; coversUntil?: string | null; createdById?: number | null; note?: string | null; dueDate?: string }
 ) {
 	if (!Number.isInteger(input.net) || input.net <= 0) throw new PaymentError('Částka musí být kladné celé číslo.');
+	if (input.serviceId && input.coversUntil) {
+		// A service Fakturor's plan renews is billed there; a request for a period would charge it twice.
+		const [service] = await db.select({ fakturorRenews: services.fakturorRenews }).from(services).where(eq(services.id, input.serviceId));
+		if (service && billedByFakturor(service)) throw new PaymentError('Období této služby fakturuje Fakturor.');
+	}
 	return db.transaction(async (tx) => {
 		const [{ id }] = await tx
 			.insert(paymentRequests)

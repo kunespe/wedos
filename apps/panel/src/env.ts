@@ -27,6 +27,11 @@ export const variables = defineEnvVars({
 	MAILCOW_API_KEY: { schema: optional, description: 'Mailcow read-write API key, used only by the server.' },
 	MAILCOW_WEB_URL: { schema: optional, description: 'Public HTTPS URL of Mailcow and SOGo webmail.' },
 	MAILCOW_OUTBOUND_READY: { schema: optional, description: '1 only after outgoing SMTP, DNS and public TLS have been verified.' },
+	FAKTUROR_API_URL: {
+		schema: optional,
+		description: 'Fakturor API base, https://fakturor.cz/api/v1. With the key, orders are billed through Fakturor instead of QR requests.'
+	},
+	FAKTUROR_API_TOKEN: { schema: optional, description: 'Fakturor API key with the Hostingový panel profile (Nastavení → API). Secret.' },
 	MAIL_FROM: { schema: optional, description: 'Sender address for panel e-mails (the SMTP login mailbox).' },
 	MAIL_REPLY_TO: { schema: optional, description: 'Reply-To on panel e-mails, so answers reach a person.' },
 	ORDER_NOTIFY_EMAIL: { schema: optional, description: 'Team inbox notified about new orders.' },

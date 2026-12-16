@@ -1,5 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { and, asc, eq, isNotNull, lte, notExists } from 'drizzle-orm';
+import { fakturorEnabled } from '#lib/server/fakturor.ts';
 import { audit } from '#lib/server/audit.ts';
 import { db } from '#lib/server/db/index.ts';
 import { customers, paymentRequests, services } from '#lib/server/db/schema.ts';
@@ -32,6 +33,8 @@ function dueServices() {
 				eq(services.manualHold, false),
 				isNotNull(services.expiresAt),
 				lte(services.expiresAt, until),
+				// Services Fakturor's plan renews are billed there.
+				fakturorEnabled() ? eq(services.fakturorRenews, false) : undefined,
 				notExists(
 					db
 						.select({ id: paymentRequests.id })

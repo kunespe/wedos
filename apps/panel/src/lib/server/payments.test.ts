@@ -1,9 +1,12 @@
 import { eq } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/mysql2/migrator';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb } from './db/client';
 import { customers, domains, invites, nodes, orders, paymentRequests, plans, services, ticketMessages, tickets, users } from './db/schema';
 import { createRenewalRequest, markPaid, PaymentError } from './payments';
+
+// Fakturor counts as connected here; a service its plan renews is billed there, never by a QR request for a period.
+vi.mock('./fakturor', () => ({ billedByFakturor: (s: { fakturorRenews: boolean }) => s.fakturorRenews }));
 
 const url = process.env.TEST_DATABASE_URL;
 const { db, pool } = url ? createDb(url) : ({} as ReturnType<typeof createDb>);
@@ -34,6 +37,12 @@ describe.skipIf(!url)('payment requests', () => {
 		const [s] = await db.select().from(services).where(eq(services.id, serviceId));
 		expect(s.expiresAt).toBe('2100-03-31');
 		await expect(markPaid(db, id)).rejects.toThrow(/není k úhradě/);
+	});
+
+	it('leaves the renewal of a service Fakturor\'s plan renews to Fakturor', async () => {
+		await db.update(services).set({ fakturorSubscriptionId: 7, fakturorRenews: true }).where(eq(services.id, serviceId));
+		await expect(createRenewalRequest(db, serviceId, null)).rejects.toThrow(/Fakturor/);
+		expect(await db.select().from(paymentRequests)).toEqual([]);
 	});
 
 	it('refuses a service without a price', async () => {

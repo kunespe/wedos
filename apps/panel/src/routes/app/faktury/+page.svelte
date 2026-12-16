@@ -8,7 +8,7 @@
 	import PaymentStatus from '#lib/components/PaymentStatus.svelte';
 	import Pill from '#lib/components/Pill.svelte';
 	import type { Column } from '#lib/components/table.ts';
-	import { czk, date, daysUntil, periodTotal, SERVICE_STATUS_LABEL, YEARLY_MONTHS } from '#lib/format.ts';
+	import { czk, czkMinor, date, daysUntil, periodTotal, SERVICE_STATUS_LABEL, YEARLY_MONTHS } from '#lib/format.ts';
 	import { CONTACT, expiryHint, expiryTone, SERVICE_TONE, TEXT_TONE } from '../tones.ts';
 	import type { PageProps } from './$types';
 
@@ -93,11 +93,68 @@
 	</section>
 {/if}
 
+{#await data.fakturor}
+	{#if data.subscriptions.some((s) => s.billedByFakturor)}
+		<p class="mb-6 animate-pulse rounded-[6px] border border-line bg-surface px-4 py-3 text-sm text-muted">Načítám doklady k úhradě…</p>
+	{/if}
+{:then fakturor}
+	{#if fakturor.documents.length || fakturor.failed}
+		<section class="mb-6" aria-labelledby="doklady-h">
+			<h2 id="doklady-h" class="mb-2 text-sm font-bold">Doklady k úhradě</h2>
+			{#if fakturor.failed}
+				<p class="mb-2 text-sm text-muted">Některé doklady z fakturačního systému se teď nepodařilo načíst. Zkuste to prosím později; chodí vám i e-mailem.</p>
+			{/if}
+			<div class="flex flex-col gap-4">
+				{#each fakturor.documents as doc (doc.id)}
+					{@const d = doc.dueOn ? daysUntil(doc.dueOn) : null}
+					<article class="rounded-[6px] border bg-surface {d != null && d < 0 ? 'border-bad/40' : 'border-warn/40'}">
+						<header class="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-3">
+							<div class="min-w-0">
+								<div class="font-bold break-words">{doc.service}</div>
+								<div class="mt-0.5 text-xs text-muted">
+									{doc.type === 'proforma' ? 'Zálohová faktura' : 'Faktura'} {doc.number}{d != null
+										? d < 0
+											? `, ${-d} ${-d === 1 ? 'den' : -d < 5 ? 'dny' : 'dní'} po splatnosti`
+											: d === 0
+												? ', splatná dnes'
+												: `, splatná za ${d} ${d === 1 ? 'den' : d < 5 ? 'dny' : 'dní'}`
+										: ''}
+								</div>
+							</div>
+							<Button size="sm" href="/app/faktury/doklad/{doc.id}?sluzba={doc.serviceId}"><Printer size={14} />PDF</Button>
+						</header>
+						<div class="p-4">
+							{#if doc.variableSymbol && (doc.bankAccount || doc.iban)}
+								<PaymentSlip
+									qr={doc.qr}
+									amount={doc.remainingMinor / 100}
+									amountText={czkMinor(doc.remainingMinor)}
+									vs={doc.variableSymbol}
+									account={doc.bankAccount ?? ''}
+									iban={doc.iban ?? ''}
+									dueDate={doc.dueOn ?? ''}
+								/>
+							{:else}
+								<p class="text-sm">K úhradě <span class="mono font-semibold">{czkMinor(doc.remainingMinor)}</span>; platební údaje jsou v PDF.</p>
+							{/if}
+							{#if doc.remainingMinor !== doc.totalMinor}
+								<p class="mt-2 text-xs text-muted">Doklad zní na {czkMinor(doc.totalMinor)}; zbývá doplatit {czkMinor(doc.remainingMinor)}.</p>
+							{/if}
+						</div>
+					</article>
+				{/each}
+			</div>
+		</section>
+	{/if}
+{/await}
+
 <div class="mb-5 rounded-[6px] border border-line bg-surface-2 px-4 py-3 text-sm">
 	<div class="font-bold">Faktury chodí e-mailem</div>
 	<p class="mt-0.5 text-muted">
 		Vystavujeme je ve fakturačním systému a posíláme na <span class="font-medium text-ink">{b.email}</span> vždy před začátkem
-		dalšího období. Tady v panelu je zatím neuvidíte. Potřebujete starší fakturu znovu? Napište na
+		dalšího období.{data.subscriptions.some((s) => s.billedByFakturor)
+			? ' Neuhrazené doklady najdete i tady nahoře.'
+			: ' Tady v panelu je zatím neuvidíte.'} Potřebujete starší fakturu znovu? Napište na
 		<a class="font-semibold text-accent hover:underline" href="mailto:{CONTACT.email}?subject={copySubject}&body={copyBody}">{CONTACT.email}</a>
 		a pošleme ji.
 	</p>

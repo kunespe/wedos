@@ -151,9 +151,14 @@
 
 		<Panel title="Platby" flush>
 			{#snippet actions()}
-				<form method="POST" action="?/renew" use:enhance={keepResult()}>
-					<Button type="submit" size="sm">Vystavit výzvu k obnově</Button>
-				</form>
+				{#if data.fakturorBills}
+					<span class="text-xs text-muted">Obnovy fakturuje Fakturor{data.payments.some((p) => p.status === 'unpaid') ? '; otevřenou výzvu z panelu zrušte' : ''}</span>
+				{:else}
+					{#if data.fakturorIdle}<span class="text-xs text-muted">Předplatné ve Fakturoru neobnovuje, výzvy jdou z panelu.</span>{/if}
+					<form method="POST" action="?/renew" use:enhance={keepResult()}>
+						<Button type="submit" size="sm">Vystavit výzvu k obnově</Button>
+					</form>
+				{/if}
 			{/snippet}
 			<PaymentList rows={data.payments} />
 			{#if form && 'paymentId' in form && form.paymentId}

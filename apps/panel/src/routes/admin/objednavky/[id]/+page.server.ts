@@ -1,6 +1,6 @@
 import { error, fail } from '@sveltejs/kit';
 import { and, asc, eq } from 'drizzle-orm';
-import { ORIGIN } from '$app/env/private';
+import { ORIGIN, VAT_RATE } from '$app/env/private';
 import { inviteUrl } from '#lib/server/auth/invites.ts';
 import { audit } from '#lib/server/audit.ts';
 import { db } from '#lib/server/db/index.ts';
@@ -9,13 +9,24 @@ import { checkDomain, type DomainCheck } from '#lib/server/domain-check.ts';
 import { convertOrder, FulfilmentError } from '#lib/server/fulfilment.ts';
 import { requireAdmin } from '#lib/server/guards.ts';
 import { sendMail } from '#lib/server/mail.ts';
-import { paymentRows } from '#lib/server/payment-ops.ts';
+import { paymentRows, todayPrague } from '#lib/server/payment-ops.ts';
+import { billedByFakturor, fakturorEnabled, FakturorError } from '#lib/server/fakturor.ts';
+import { billOrderService, panelRequestsOf } from '#lib/server/fakturor-billing.ts';
 import { createPaymentRequest, PaymentError } from '#lib/server/payments.ts';
-import { periodTotal } from '#lib/format.ts';
-import { nextCoverage } from '#lib/payments.ts';
+import { czkMinor, periodTotal } from '#lib/format.ts';
+import { nextCoverage, withVat } from '#lib/payments.ts';
 import { ORDER_STATUSES, type OrderStatus } from '#lib/constants.ts';
 import { canTransition, ORDER_STATUS_LABEL } from '#lib/orders.ts';
 import type { Actions, PageServerLoad } from './$types';
+
+/** The order's first service and the price it is billed at, or why it cannot be billed yet. */
+async function firstServiceOfOrder(order: typeof orders.$inferSelect): Promise<{ service: typeof services.$inferSelect; price: number } | { error: string }> {
+	const [service] = await db.select().from(services).where(eq(services.orderId, order.id)).orderBy(asc(services.id)).limit(1);
+	if (!order.customerId || !service) return { error: 'Nejdřív převeďte objednávku na zákazníka a službu.' };
+	const price = service.priceMonthly ?? order.priceMonthly;
+	if (price == null) return { error: 'Služba nemá cenu; doplňte ji v detailu služby.' };
+	return { service, price };
+}
 
 async function getOrder(id: number) {
 	const [row] = await db.select().from(orders).where(eq(orders.id, id));
@@ -35,7 +46,18 @@ export const load: PageServerLoad = async ({ params }) => {
 			.orderBy(asc(orderNotes.createdAt)),
 		db.select({ id: users.id, name: users.name }).from(users).where(eq(users.role, 'admin')),
 		db.select({ id: nodes.id, name: nodes.name, host: nodes.host }).from(nodes),
-		db.select({ id: services.id, label: services.label, status: services.status }).from(services).where(eq(services.orderId, order.id)),
+		db
+			.select({
+				id: services.id,
+				label: services.label,
+				status: services.status,
+				fakturorSubscriptionId: services.fakturorSubscriptionId,
+				fakturorRenews: services.fakturorRenews,
+				priceMonthly: services.priceMonthly,
+				period: services.period
+			})
+			.from(services)
+			.where(eq(services.orderId, order.id)),
 		order.customerId ? db.select().from(customers).where(eq(customers.id, order.customerId)).then((r) => r[0]) : null
 	]);
 	const payments = linked.length ? await paymentRows(eq(paymentRequests.serviceId, linked[0].id)).limit(10) : [];
@@ -43,7 +65,11 @@ export const load: PageServerLoad = async ({ params }) => {
 	const availability: Promise<Record<string, DomainCheck>> = Promise.all(order.domains.map((d) => checkDomain(d.name))).then((r) =>
 		Object.fromEntries(r.map((c, i) => [order.domains[i].name, c.body]))
 	);
-	return { order, plan, notes, admins, nodes: nodeRows, linked, customer, payments, availability };
+	// With Fakturor connected, the first period is billed there instead of a QR request: the amount the panel would charge is shown first.
+	const first = linked[0];
+	const price = first ? (first.priceMonthly ?? order.priceMonthly) : null;
+	const expectedTotal = first && price != null ? withVat(periodTotal(price, first.period), VAT_RATE) : null;
+	return { order, plan, notes, admins, nodes: nodeRows, linked, customer, payments, availability, fakturor: fakturorEnabled(), expectedTotal };
 };
 
 export const actions: Actions = {
@@ -77,13 +103,45 @@ export const actions: Actions = {
 		await db.insert(orderNotes).values({ orderId: order.id, authorId: event.locals.user!.id, body });
 		return { message: 'Poznámka přidána.' };
 	},
+	fakturorFirst: async (event) => {
+		requireAdmin(event);
+		const order = await getOrder(Number(event.params.id));
+		const first = await firstServiceOfOrder(order);
+		if ('error' in first) return fail(400, { error: first.error });
+		const { service, price } = first;
+		if (!fakturorEnabled()) return fail(400, { error: 'Fakturor není připojený.' });
+		if (service.fakturorSubscriptionId != null) return fail(400, { error: `Služba už je propojená s předplatným #${service.fakturorSubscriptionId} ve Fakturoru.` });
+		if ((await panelRequestsOf(db, service.id)).length) return fail(400, { error: 'Služba už má výzvu z panelu; první období fakturuje panel.' });
+		// The day the order was converted: the same for every retry, so Fakturor recognises a repeat of the same request.
+		const startsOn = order.convertedAt ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Prague' }).format(order.convertedAt) : todayPrague();
+		const expectedTotal = withVat(periodTotal(price, service.period), VAT_RATE);
+		let billed;
+		try {
+			billed = await billOrderService(db, service, price, startsOn, expectedTotal);
+		} catch (e) {
+			if (e instanceof FakturorError) return fail(400, { error: e.message });
+			throw e;
+		}
+		const document = billed.document;
+		await audit(event, 'fakturor_first', `služba ${service.id}`, `předplatné ${billed.subscriptionId}${document ? `, ${document.number}` : ', bez dokladu'}, objednávka #${order.id}`);
+		const conflict = billed.customerConflict?.length
+			? ` Odběratel ve Fakturoru už existuje s jinými údaji (${billed.customerConflict.join(', ')}); doklad nese údaje z karty ve Fakturoru, opravte je tam.`
+			: '';
+		if (!document) {
+			return fail(400, { error: `Ve Fakturoru vzniklo předplatné #${billed.subscriptionId}, ale první doklad se nevystavil: ${billed.documentError ?? 'neznámý důvod'}. Opravte příčinu a zkuste to znovu.${conflict}` });
+		}
+		const differs = document.totalMinor !== expectedTotal * 100
+			? ` Pozor: doklad zní na ${czkMinor(document.totalMinor)}, panel by účtoval ${czkMinor(expectedTotal * 100)} (DPH ve Fakturoru).`
+			: '';
+		return { message: `Zálohová faktura ${document.number} na ${czkMinor(document.totalMinor)} je vystavená ve Fakturoru a odchází zákazníkovi. Obnovy fakturuje Fakturor.${differs}${conflict}` };
+	},
 	firstPayment: async (event) => {
 		const admin = requireAdmin(event);
 		const order = await getOrder(Number(event.params.id));
-		const [s] = await db.select().from(services).where(eq(services.orderId, order.id)).orderBy(asc(services.id)).limit(1);
-		if (!order.customerId || !s) return fail(400, { error: 'Nejdřív převeďte objednávku na zákazníka a službu.' });
-		const price = s.priceMonthly ?? order.priceMonthly;
-		if (price == null) return fail(400, { error: 'Služba nemá cenu; doplňte ji v detailu služby.' });
+		const first = await firstServiceOfOrder(order);
+		if ('error' in first) return fail(400, { error: first.error });
+		const { service: s, price } = first;
+		if (billedByFakturor(s) || (fakturorEnabled() && s.fakturorSubscriptionId != null)) return fail(400, { error: 'Tuto službu fakturuje Fakturor.' });
 		const [open] = await db
 			.select({ vs: paymentRequests.vs })
 			.from(paymentRequests)

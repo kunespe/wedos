@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { audit } from '#lib/server/audit.ts';
 import { brokerEnabled } from '#lib/server/broker.ts';
+import { billedByFakturor, fakturorEnabled } from '#lib/server/fakturor.ts';
 import { serverOps } from '#lib/server/server-ops.ts';
 import { allPlans } from '#lib/server/catalog.ts';
 import { db } from '#lib/server/db/index.ts';
@@ -39,7 +40,10 @@ export const load: PageServerLoad = async (event) => {
 	// The domain whose mailboxes a suspension shuts (null: mail is left alone), for the confirmation.
 	const mailDomain = await mailDomainOf(db, serverOps, service);
 
-	return { service, customer, plans, nodes: nodeRows, health: health.get(service.id)!, order, payments, brokerEnabled: brokerEnabled(), mailDomain };
+	return { service, customer, plans, nodes: nodeRows, health: health.get(service.id)!, order, payments, brokerEnabled: brokerEnabled(), mailDomain, fakturorBills: billedByFakturor(service),
+		// Linked, but Fakturor's plan does not renew it (missing or stopped): the panel's own requests go on.
+		fakturorIdle: fakturorEnabled() && service.fakturorSubscriptionId != null && !service.fakturorRenews
+	};
 };
 
 const serviceSchema = z.object({

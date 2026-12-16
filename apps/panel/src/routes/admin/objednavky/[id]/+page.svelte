@@ -7,7 +7,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Panel from '#lib/components/Panel.svelte';
 	import Pill from '#lib/components/Pill.svelte';
-	import { czk, dateTime, periodTotal, SERVICE_STATUS_LABEL } from '#lib/format.ts';
+	import { czk, czkMinor, dateTime, periodTotal, SERVICE_STATUS_LABEL } from '#lib/format.ts';
 	import { BASKET_MODE_LABEL, basketTotal, yearsLabel, type OrderDomain } from '#lib/domains.ts';
 	import { NON_HOSTING_CATEGORIES, nextStatuses, ORDER_STATUS_LABEL } from '#lib/orders.ts';
 	import PaymentList from '../../platby/PaymentList.svelte';
@@ -18,6 +18,7 @@
 	let { data, form }: PageProps = $props();
 	const o = $derived(data.order);
 	let copied = $state(false);
+	let billing = $state(false);
 	// Domains only: no hosting service, the basket is the whole order.
 	const domainOnly = $derived(!!data.plan && NON_HOSTING_CATEGORIES.includes(data.plan.category));
 	const converted = $derived(!!data.customer && (!!o.convertedAt || data.linked.length > 0 || o.source !== 'panel'));
@@ -250,7 +251,33 @@
 						{#if data.payments.length}
 							<PaymentList rows={data.payments} />
 						{/if}
-						{#if !data.payments.some((p) => p.status !== 'cancelled')}
+						{#if data.linked[0].fakturorSubscriptionId}
+							<p class="p-4 text-sm text-muted">
+								Propojeno s předplatným #{data.linked[0].fakturorSubscriptionId} ve Fakturoru{data.linked[0].fakturorRenews
+									? ': první zálohu i obnovy vystavuje a posílá Fakturor.'
+									: '; jeho plán obnov teď neběží, zkontrolujte předplatné ve Fakturoru.'}
+							</p>
+						{:else if data.fakturor && !data.payments.some((p) => p.status !== 'cancelled')}
+							<form
+								method="POST"
+								action="?/fakturorFirst"
+								use:enhance={(input) => {
+									billing = true;
+									return keepResult({ onDone: () => (billing = false) })(input);
+								}}
+								class="flex flex-col gap-2 p-4"
+							>
+								<p class="text-sm text-muted">
+									Ve Fakturoru se založí předplatné s plánem obnov a vystaví se zálohová faktura za {o.period === 'year' ? 'první rok' : 'první měsíc'}{data.expectedTotal != null
+										? ` na ${czkMinor(data.expectedTotal * 100)}`
+										: ''}; zákazník ji dostane e-mailem.
+								</p>
+								{#if form && 'error' in form && form.error}<p class="text-sm text-bad" role="alert">{form.error}</p>{/if}
+								<Button type="submit" variant="primary" disabled={billing} aria-busy={billing}>{billing ? 'Vystavuji ve Fakturoru…' : 'Vystavit zálohovou fakturu ve Fakturoru'}</Button>
+							</form>
+						{:else if data.fakturor}
+							<p class="p-4 text-sm text-muted">Služba má výzvu z panelu, první období tedy fakturuje panel.</p>
+						{:else if !data.payments.some((p) => p.status !== 'cancelled')}
 							<form method="POST" action="?/firstPayment" use:enhance={keepResult()} class="flex flex-col gap-2 p-4">
 								<p class="text-sm text-muted">Záloha za {o.period === 'year' ? 'první rok' : 'první měsíc'} služby. Po úhradě se služba prodlouží.</p>
 								<Button type="submit" variant="primary">Vystavit výzvu za první období</Button>

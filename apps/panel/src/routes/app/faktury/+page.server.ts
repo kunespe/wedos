@@ -4,6 +4,8 @@ import { requireClient } from '#lib/server/guards.ts';
 import { db } from '#lib/server/db/index.ts';
 import { customers, plans, services } from '#lib/server/db/schema.ts';
 import { clientPayments } from '#lib/server/client-payments.ts';
+import { clientFakturorDocuments } from '#lib/server/client-fakturor.ts';
+import { billedByFakturor } from '#lib/server/fakturor.ts';
 import { paymentQr, supplier } from '#lib/server/payments.ts';
 import type { PageServerLoad } from './$types';
 
@@ -30,7 +32,8 @@ export const load: PageServerLoad = async (event) => {
 				period: services.period,
 				priceMonthly: services.priceMonthly,
 				expiresAt: services.expiresAt,
-				plan: plans.name
+				plan: plans.name,
+				fakturorRenews: services.fakturorRenews
 			})
 			.from(services)
 			.leftJoin(plans, eq(services.planCode, plans.code))
@@ -46,5 +49,13 @@ export const load: PageServerLoad = async (event) => {
 			.map(async (p) => ({ ...p, qr: await paymentQr(p) }))
 	);
 	const { account, iban } = supplier();
-	return { billing, subscriptions, unpaid, history: payments.filter((p) => p.status === 'paid'), bank: { account, iban } };
+	return {
+		billing,
+		subscriptions: subscriptions.map(({ fakturorRenews, ...s }) => ({ ...s, billedByFakturor: billedByFakturor({ fakturorRenews }) })),
+		unpaid,
+		// Documents of the services Fakturor bills, streamed: the page renders at once and fills them in (a few seconds at most).
+		fakturor: clientFakturorDocuments(db, user.customerId),
+		history: payments.filter((p) => p.status === 'paid'),
+		bank: { account, iban }
+	};
 };

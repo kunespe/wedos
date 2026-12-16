@@ -197,6 +197,8 @@ export const services = mysqlTable(
 		// CloudPanel site domain the broker operates on; empty for services outside CloudPanel.
 		cloudpanelSite: varchar('cloudpanel_site', { length: 253 }).notNull().default(''),
 		fakturorSubscriptionId: int('fakturor_subscription_id'),
+		// Fakturor's plan renews this service (its subscription exists and bills automatically), as the last sync read it; QR renewals stop.
+		fakturorRenews: boolean('fakturor_renews').notNull().default(false),
 		expiresAt: date('expires_at', { mode: 'string' }),
 		manualHold: boolean('manual_hold').notNull().default(false),
 		// Probe this service's URL from blackbox monitoring.

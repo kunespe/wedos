@@ -7,7 +7,7 @@
 	import Panel from '#lib/components/Panel.svelte';
 	import Pill from '#lib/components/Pill.svelte';
 	import ServiceKind from '#lib/components/ServiceKind.svelte';
-	import { ago, czk, date, daysUntil, SERVICE_STATUS_LABEL, TICKET_STATUS_LABEL } from '#lib/format.ts';
+	import { ago, czk, czkMinor, date, daysUntil, SERVICE_STATUS_LABEL, TICKET_STATUS_LABEL } from '#lib/format.ts';
 	import Contact from './Contact.svelte';
 	import Health from './Health.svelte';
 	import { expiryHint, expiryTone, SERVICE_TONE, TEXT_TONE, TICKET_TONE } from './tones.ts';
@@ -45,6 +45,25 @@
 		<Button href="/app/faktury" variant="primary">Zaplatit</Button>
 	</div>
 {/if}
+
+{#await data.fakturor then fakturor}
+	{#if fakturor.documents.length}
+		{@const total = fakturor.documents.reduce((sum, d) => sum + d.remainingMinor, 0)}
+		{@const late = fakturor.documents.some((d) => d.dueOn != null && (daysUntil(d.dueOn) ?? 0) < 0)}
+		<div class="mb-5 flex flex-wrap items-center gap-3 rounded-[6px] border px-4 py-3 text-sm {late ? 'border-bad/40 bg-bad-bg' : 'border-warn/40 bg-warn-bg'}">
+			<Banknote size={18} class="shrink-0 {late ? 'text-bad' : 'text-warn'}" />
+			<div class="min-w-0 flex-1">
+				<div class="font-bold">K úhradě {czkMinor(total)}</div>
+				<p class="mt-0.5 text-muted">
+					{fakturor.documents.length === 1 ? 'Máte jeden nezaplacený doklad' : `Máte ${fakturor.documents.length} ${fakturor.documents.length < 5 ? 'nezaplacené doklady' : 'nezaplacených dokladů'}`}{late
+						? ', některý už po splatnosti'
+						: ''}. Zaplatit můžete QR kódem v aplikaci banky.
+				</p>
+			</div>
+			<Button href="/app/faktury" variant="primary">Zaplatit</Button>
+		</div>
+	{/if}
+{/await}
 
 {#if pending.length}
 	<div class="mb-5 flex items-start gap-3 rounded-[6px] border border-line bg-info-bg px-4 py-3 text-sm">

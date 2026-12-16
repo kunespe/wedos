@@ -1,0 +1,1 @@
+ALTER TABLE `services` ADD `fakturor_renews` boolean DEFAULT false NOT NULL;
