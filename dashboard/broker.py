@@ -129,12 +129,15 @@ SUSPENDED_PAGE='__serveros_suspended.html'
 INVOICE=re.compile(r'[A-Za-z0-9/._-]{1,60}')
 
 def suspension_config(old,domain):
-    """The vhost with every server block answering 503 and the site's suspension page; that page itself is reachable only internally."""
+    """The vhost with every server block answering 503 and the site's suspension page; that page itself is reachable only internally.
+    A certificate challenge still reaches the site, so its certificate renews while it is suspended (as the broker installed on
+    the server did since 1 December)."""
     block=('server {\n  # vw-dashboard suspension\n'
            f'  error_page 503 /{SUSPENDED_PAGE};\n'
            f'  location = /{SUSPENDED_PAGE} {{ root {SUSPENDED_ROOT}/{domain}; internal; add_header Retry-After 3600 always; '
            'add_header X-Robots-Tag "noindex" always; add_header Cache-Control "no-store" always; }\n'
-           f'  if ($uri != /{SUSPENDED_PAGE}) {{ return 503; }}\n')
+           f'  if ($uri = /{SUSPENDED_PAGE}) {{ break; }}\n'
+           '  if ($uri !~ "^/\\.well-known/acme-challenge/[A-Za-z0-9_-]+$") { return 503; }\n')
     return re.sub(r'\bserver\s*\{',lambda match:block,old)
 
 def notice_of(data):

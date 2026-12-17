@@ -8,7 +8,9 @@ VHOST='server {\n  listen 80;\n  server_name jana.cz;\n  return 301 https://$hos
 class SuspensionTests(unittest.TestCase):
  def test_every_server_block_answers_503_with_the_sites_internal_page(self):
   config=broker.suspension_config(VHOST,'jana.cz')
-  self.assertEqual(config.count('if ($uri != /__serveros_suspended.html) { return 503; }'),2)
+  # The page itself is served, and a certificate challenge still reaches the site so its certificate renews while suspended.
+  self.assertEqual(config.count('if ($uri = /__serveros_suspended.html) { break; }'),2)
+  self.assertEqual(config.count('if ($uri !~ "^/\\.well-known/acme-challenge/[A-Za-z0-9_-]+$") { return 503; }'),2)
   self.assertEqual(config.count('error_page 503 /__serveros_suspended.html;'),2)
   self.assertIn('root /var/www/serveros-suspended/jana.cz; internal;',config)
   self.assertIn('X-Robots-Tag "noindex" always',config)
